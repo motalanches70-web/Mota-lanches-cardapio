@@ -116,6 +116,7 @@ $("menu").addEventListener("click", e => {
   if (secaoAtual === "pedidos") { carregarPedidos(); document.title = "Painel | Mota Lanches"; }
   if (secaoAtual === "relatorios") { gerarRelatorio(); carregarPrazo(); }
   if (secaoAtual === "mesa") abrirMesa();
+  if (secaoAtual === "caixa") carregarCaixa();
   if (secaoAtual === "cardapio") carregarCardapio();
   if (secaoAtual === "estoque") carregarEstoque();
   if (secaoAtual === "promocoes") carregarPromocoes();
@@ -329,9 +330,13 @@ function cartaoPedido(p, chegou) {
   if (p.status === "andamento") botoes += `<button class="b-finalizar" data-st="finalizado" data-id="${p.id}">✓ Finalizar</button>`;
   if (p.status === "novo" || p.status === "andamento") botoes += `<button class="b-cancelar" data-st="cancelado" data-id="${p.id}">Cancelar</button>`;
   const ehPix = String(p.pagamento) === "Pix";
+  const noFinal = String(p.pagamento) === "Pagar no final";
   if (p.status !== "cancelado") botoes += p.pago
     ? `<button class="b-despagar" data-pago="${p.id}" data-v="0">↩ ${ehPix ? "Voltar para aguardando Pix" : "Desmarcar pago"}</button>`
-    : `<button class="b-pago" data-pago="${p.id}" data-v="1">✅ ${ehPix ? "Pix concluído" : "Marcar como pago"}</button>`;
+    : noFinal
+      // mesa "pagar no final": escolher como recebeu, para o caixa saber se o dinheiro entrou na gaveta
+      ? `<div class="receber-como"><span>Recebido em:</span>${["Dinheiro", "Pix", "Cartão"].map(f => `<button class="b-pago" data-pago="${p.id}" data-v="1" data-forma="${f}">${f === "Dinheiro" ? "💵 " : f === "Pix" ? "💠 " : "💳 "}${f}</button>`).join("")}</div>`
+      : `<button class="b-pago" data-pago="${p.id}" data-v="1">✅ ${ehPix ? "Pix concluído" : "Marcar como pago"}</button>`;
   if (tel) botoes += `<a class="b-whats" target="_blank" href="${whats}">💬 Avisar cliente pelo WhatsApp</a>`;
   // Pix ainda não pago: botões para mandar a chave/código Pix ao cliente
   const codPix = tel && ehPix && !p.pago && p.status !== "cancelado" ? pixCopiaCola(Object.assign({ pix_nome: "", pix_cidade: "" }, cfg), Number(p.total), "MOTA" + p.numero) : "";
@@ -389,7 +394,9 @@ $("sec-pedidos").addEventListener("click", async e => {
   if (pg) {
     const valor = pg.dataset.v === "1";
     pg.disabled = true;
-    const { error } = await banco.from("pedidos").update({ pago: valor, pago_em: valor ? new Date().toISOString() : null }).eq("id", pg.dataset.pago);
+    const mudar = { pago: valor, pago_em: valor ? new Date().toISOString() : null };
+    if (valor && pg.dataset.forma) mudar.pagamento = pg.dataset.forma;
+    const { error } = await banco.from("pedidos").update(mudar).eq("id", pg.dataset.pago);
     if (deuErro(error)) { pg.disabled = false; return; }
     const pd = pedidos.find(x => x.id === pg.dataset.pago);
     const pix = pd && String(pd.pagamento) === "Pix";
@@ -1231,4 +1238,155 @@ function mostrarMensalidade() {
     $("mensCopiar").textContent = ok ? "✅ Copiada!" : "Copie a chave ao lado";
   };
   $("mensPaguei").onclick = () => { guardar(chave, true); el.classList.add("escondido"); };
+}
+
+
+/* =========================================================
+   CAIXA — dinheiro na gaveta, entradas e saídas
+   ========================================================= */
+let caixaAtual = null, caixaResumo = null;
+const dataHoraCaixa = d => new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const lerValor = id => { const n = parseFloat(String($(id).value).replace(/\./g, "").replace(",", ".")); return isNaN(n) ? null : Math.round(n * 100) / 100; };
+
+function resumoCaixa(c, movs, peds) {
+  const vale = peds.filter(p => p.status !== "cancelado");
+  const pag = p => String(p.pagamento || "");
+  const grupo = f => { const l = vale.filter(f); return { n: l.length, v: l.reduce((s, p) => s + Number(p.total), 0) }; };
+  const r = {
+    inicial: Number(c.valor_inicial) || 0,
+    dinheiro: grupo(p => pag(p) === "Dinheiro"),
+    pix: grupo(p => pag(p) === "Pix"),
+    cartao: grupo(p => pag(p).startsWith("Cartão")),
+    prazo: grupo(p => pag(p) === "A prazo"),
+    noFinal: grupo(p => pag(p) === "Pagar no final"),
+    entradas: movs.filter(m => m.tipo === "entrada").reduce((s, m) => s + Number(m.valor), 0),
+    saidas: movs.filter(m => m.tipo === "saida").reduce((s, m) => s + Number(m.valor), 0),
+    total: vale.reduce((s, p) => s + Number(p.total), 0), pedidos: vale.length
+  };
+  r.naGaveta = Math.round((r.inicial + r.dinheiro.v + r.entradas - r.saidas) * 100) / 100;
+  return r;
+}
+
+async function carregarCaixa() {
+  const box = $("caixaConteudo");
+  const { data: cx, error } = await banco.from("caixas").select("*").order("aberto_em", { ascending: false }).limit(10);
+  if (error) { box.innerHTML = `<div class="bloco"><p class="dica">Para usar o caixa, rode no Supabase o código do caixa.</p></div>`; return; }
+  caixaAtual = (cx || []).find(c => !c.fechado_em) || null;
+  const historico = (cx || []).filter(c => c.fechado_em);
+  const htmlHistorico = historico.length ? `<div class="bloco"><h3>Caixas fechados</h3>${historico.map(c => {
+      const esp = c.resumo ? Number(c.resumo.naGaveta) : null, cont = c.valor_contado != null ? Number(c.valor_contado) : null;
+      const dif = esp != null && cont != null ? Math.round((cont - esp) * 100) / 100 : null;
+      return `<div class="linha-lista"><span>${dataHoraCaixa(c.aberto_em)} → ${dataHoraCaixa(c.fechado_em)}${c.resumo ? ` · vendeu <strong>${dinheiro(c.resumo.total)}</strong>` : ""}</span>
+        <span>esperado ${esp != null ? dinheiro(esp) : "—"} · contado ${cont != null ? dinheiro(cont) : "—"}${dif != null ? ` · <strong class="${dif < 0 ? "dif-menos" : dif > 0 ? "dif-mais" : ""}">${dif === 0 ? "certinho ✅" : (dif > 0 ? "sobrou " : "faltou ") + dinheiro(Math.abs(dif))}</strong>` : ""}</span></div>`;
+    }).join("")}</div>` : "";
+
+  if (!caixaAtual) {
+    box.innerHTML = `<div class="bloco caixa-abrir">
+        <h3 class="titulo-serif">💵 Abrir o caixa</h3>
+        <p class="dica" style="margin-top:6px">Abra o caixa no começo do expediente. Coloque quanto dinheiro tem na gaveta para troco.</p>
+        <div class="linha-form" style="margin-top:10px">
+          <label style="flex:0 0 220px">Dinheiro para troco (R$)<input class="campo" id="cxInicial" inputmode="decimal" placeholder="Ex.: 100,00"></label>
+          <button class="btn-principal curto" id="cxAbrir" style="align-self:flex-end">Abrir caixa</button>
+        </div>
+      </div>${htmlHistorico}`;
+    $("cxAbrir").onclick = async () => {
+      const v = lerValor("cxInicial") ?? 0;
+      if (v < 0) return aviso("Valor inválido.", true);
+      $("cxAbrir").disabled = true;
+      const { error } = await banco.from("caixas").insert({ valor_inicial: v });
+      if (deuErro(error)) { $("cxAbrir").disabled = false; return; }
+      aviso("Caixa aberto 💵"); carregarCaixa();
+    };
+    return;
+  }
+
+  const [{ data: movs }, { data: peds }] = await Promise.all([
+    banco.from("caixa_movimentos").select("*").eq("caixa_id", caixaAtual.id).order("criado_em", { ascending: false }),
+    banco.from("pedidos").select("*").gte("criado_em", caixaAtual.aberto_em)
+  ]);
+  const r = caixaResumo = resumoCaixa(caixaAtual, movs || [], peds || []);
+  const linha = (a, b, cls = "") => `<div class="linha-lista ${cls}"><span>${a}</span><strong>${b}</strong></div>`;
+  box.innerHTML = `
+    <div class="caixa-saldo">
+      <span>💵 Dinheiro no caixa agora</span>
+      <strong>${dinheiro(r.naGaveta)}</strong>
+      <small>Caixa aberto em ${dataHoraCaixa(caixaAtual.aberto_em)}</small>
+    </div>
+    <div class="caixa-grade">
+      <div class="bloco">
+        <h3>Dinheiro na gaveta</h3>
+        ${linha("Troco inicial", dinheiro(r.inicial))}
+        ${linha(`Vendas em dinheiro (${r.dinheiro.n})`, "+ " + dinheiro(r.dinheiro.v))}
+        ${linha("Entradas", "+ " + dinheiro(r.entradas))}
+        ${linha("Saídas", "− " + dinheiro(r.saidas), "saida")}
+        ${linha("= Dinheiro no caixa", dinheiro(r.naGaveta), "total")}
+      </div>
+      <div class="bloco">
+        <h3>Vendas deste caixa (${r.pedidos} pedidos)</h3>
+        ${linha(`💵 Dinheiro (${r.dinheiro.n})`, dinheiro(r.dinheiro.v))}
+        ${linha(`💠 Pix (${r.pix.n})`, dinheiro(r.pix.v))}
+        ${linha(`💳 Cartão (${r.cartao.n})`, dinheiro(r.cartao.v))}
+        ${r.prazo.n ? linha(`📒 A prazo (${r.prazo.n})`, dinheiro(r.prazo.v)) : ""}
+        ${r.noFinal.n ? linha(`⏳ Mesa, ainda sem pagar (${r.noFinal.n})`, dinheiro(r.noFinal.v)) : ""}
+        ${linha("Total vendido", dinheiro(r.total), "total")}
+      </div>
+    </div>
+    <div class="bloco">
+      <h3>Lançar saída ou entrada de dinheiro</h3>
+      <p class="dica">Saída: compra de pão, pagamento do motoboy, troco tirado... Entrada: dinheiro colocado na gaveta, fiado recebido...</p>
+      <div class="linha-form" style="margin-top:10px">
+        <label style="flex:0 0 150px">Valor (R$)<input class="campo" id="cxValor" inputmode="decimal" placeholder="0,00"></label>
+        <label style="flex:1;min-width:180px">Motivo<input class="campo" id="cxMotivo" maxlength="120" placeholder="Ex.: compra de pão"></label>
+      </div>
+      <div class="linha-form" style="margin-top:8px">
+        <button class="btn-principal curto cx-saida" id="cxSaida">➖ Saída de dinheiro</button>
+        <button class="btn-sec" id="cxEntrada">➕ Entrada de dinheiro</button>
+      </div>
+      <div style="margin-top:12px">${(movs || []).length ? (movs || []).map(m => `
+        <div class="linha-lista"><span>${dataHoraCaixa(m.criado_em)} · ${esc(m.descricao || (m.tipo === "saida" ? "Saída" : "Entrada"))}</span>
+          <span style="display:flex;gap:8px;align-items:center"><strong class="${m.tipo === "saida" ? "dif-menos" : "dif-mais"}">${m.tipo === "saida" ? "− " : "+ "}${dinheiro(m.valor)}</strong>
+          <button class="mini del" data-apagar-mov="${m.id}" aria-label="Apagar">🗑</button></span></div>`).join("") : `<p class="vazio">Nenhuma saída ou entrada ainda.</p>`}</div>
+    </div>
+    <div class="bloco">
+      <h3>Fechar o caixa</h3>
+      <p class="dica">No fim do expediente, conte o dinheiro da gaveta e escreva aqui. O painel mostra se sobrou ou faltou.</p>
+      <div class="linha-form" style="margin-top:10px">
+        <label style="flex:0 0 220px">Dinheiro contado (R$)<input class="campo" id="cxContado" inputmode="decimal" placeholder="0,00"></label>
+        <button class="btn-principal curto" id="cxFechar" style="align-self:flex-end">Fechar caixa</button>
+      </div>
+      <p id="cxDiferenca" style="margin-top:8px;font-weight:800"></p>
+    </div>${htmlHistorico}`;
+
+  const lancar = tipo => async () => {
+    const v = lerValor("cxValor");
+    if (!v || v <= 0) return aviso("Escreva o valor.", true);
+    const motivo = $("cxMotivo").value.trim();
+    if (tipo === "saida" && !motivo) return aviso("Escreva o motivo da saída.", true);
+    const { error } = await banco.from("caixa_movimentos").insert({ caixa_id: caixaAtual.id, tipo, valor: v, descricao: motivo });
+    if (deuErro(error)) return;
+    aviso(tipo === "saida" ? "Saída lançada" : "Entrada lançada"); carregarCaixa();
+  };
+  $("cxSaida").onclick = lancar("saida");
+  $("cxEntrada").onclick = lancar("entrada");
+  box.querySelectorAll("[data-apagar-mov]").forEach(b => b.onclick = async () => {
+    if (!confirm("Apagar este lançamento?")) return;
+    const { error } = await banco.from("caixa_movimentos").delete().eq("id", b.dataset.apagarMov);
+    if (deuErro(error)) return;
+    carregarCaixa();
+  });
+  $("cxContado").oninput = () => {
+    const v = lerValor("cxContado"), el = $("cxDiferenca");
+    if (v == null) { el.textContent = ""; return; }
+    const d = Math.round((v - r.naGaveta) * 100) / 100;
+    el.className = d < 0 ? "dif-menos" : d > 0 ? "dif-mais" : "";
+    el.textContent = d === 0 ? "Certinho ✅" : (d > 0 ? "Sobrou " : "Faltou ") + dinheiro(Math.abs(d));
+  };
+  $("cxFechar").onclick = async () => {
+    const v = lerValor("cxContado");
+    if (v == null) return aviso("Escreva quanto dinheiro foi contado.", true);
+    if (!confirm("Fechar o caixa agora?")) return;
+    const { error } = await banco.from("caixas").update({ fechado_em: new Date().toISOString(), valor_contado: v, resumo: r }).eq("id", caixaAtual.id);
+    if (deuErro(error)) return;
+    aviso("Caixa fechado ✅"); carregarCaixa();
+  };
 }

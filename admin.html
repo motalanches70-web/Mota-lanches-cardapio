@@ -8,9 +8,9 @@
 <meta name="theme-color" content="#0f0f0f">
 <link rel="icon" href="assets/img/icone.png">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/variables.css?v=20261126e">
-<link rel="stylesheet" href="assets/css/style.css?v=20261126e">
-<link rel="stylesheet" href="assets/css/admin.css?v=20261126e">
+<link rel="stylesheet" href="assets/css/variables.css?v=20261129a">
+<link rel="stylesheet" href="assets/css/style.css?v=20261129a">
+<link rel="stylesheet" href="assets/css/admin.css?v=20261129a">
 </head>
 <body class="claro">
 <header class="topo" style="padding:14px 18px">
@@ -58,6 +58,7 @@
   <nav class="menu-adm" id="menu">
     <button data-sec="pedidos" class="ativa">📋 Pedidos<span class="n escondido" id="nNovos"></span></button>
     <button data-sec="mesa">🍽️ Mesa</button>
+    <button data-sec="caixa">💵 Caixa</button>
     <button data-sec="relatorios">📊 Relatórios</button>
     <button data-sec="cardapio">🍔 Cardápio<span class="n escondido" id="nBaixo"></span></button>
     <button data-sec="estoque">📦 Estoque<span class="n escondido" id="nEstoque"></span></button>
@@ -77,6 +78,11 @@
   </section>
 
   <!-- RELATÓRIOS -->
+  <!-- CAIXA: dinheiro na gaveta, entradas e saídas -->
+  <section class="sec escondido" id="sec-caixa">
+    <div id="caixaConteudo"><p class="vazio">Carregando...</p></div>
+  </section>
+
   <section class="sec escondido" id="sec-relatorios">
     <div class="bloco">
       <div class="linha-form">
@@ -355,9 +361,9 @@
 
 <div class="toast escondido" id="toast"></div>
 
-<script src="assets/js/config.js?v=20261126e"></script>
+<script src="assets/js/config.js?v=20261129a"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/comum.js?v=20261126e"></script>
-<script src="assets/js/admin.js?v=20261126e"></script>
+<script src="assets/js/comum.js?v=20261129a"></script>
+<script src="assets/js/admin.js?v=20261129a"></script>
 </body>
 </html>
