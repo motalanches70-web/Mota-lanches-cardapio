@@ -1399,6 +1399,7 @@ async function carregarCaixa() {
   btn.className = "btn-sec"; btn.id = "relPdf"; btn.type = "button";
   btn.textContent = "📄 Salvar em PDF";
   $("relCsv").insertAdjacentElement("afterend", btn);
+  $("relCsv").style.display = "none";
 
   btn.onclick = async () => {
     btn.disabled = true;
