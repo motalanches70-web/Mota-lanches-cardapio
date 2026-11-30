@@ -1390,3 +1390,104 @@ async function carregarCaixa() {
     aviso("Caixa fechado ✅"); carregarCaixa();
   };
 }
+
+/* =========================================================
+   RELATÓRIO EM PDF (botão "📄 Salvar em PDF" ao lado do CSV)
+   ========================================================= */
+(function () {
+  const btn = document.createElement("button");
+  btn.className = "btn-sec"; btn.id = "relPdf"; btn.type = "button";
+  btn.textContent = "📄 Salvar em PDF";
+  $("relCsv").insertAdjacentElement("afterend", btn);
+
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      const lista = await buscarPeriodo(); if (!lista) return;
+      if (!lista.length) return aviso("Nenhum pedido no período.", true);
+      const [de, ate] = periodo();
+      const fmt = d => d.toLocaleDateString("pt-BR");
+      const fim = new Date(+ate - 1);
+      const titPer = fmt(de) === fmt(fim) ? fmt(de) : fmt(de) + " a " + fmt(fim);
+      const nomeArq = "Relatorio Mota Lanches " + titPer.replace(/\//g, "-");
+
+      const validos = lista.filter(p => p.status !== "cancelado");
+      const cancel = lista.length - validos.length;
+      const soma = (arr, f) => arr.reduce((s, p) => s + Number(f(p) || 0), 0);
+      const fat = soma(validos, p => p.total);
+      const porPag = {}, porItem = {}, porDia = {}, porTipo = { entrega: 0, retirada: 0, mesa: 0 };
+      validos.forEach(p => {
+        porPag[p.pagamento] = (porPag[p.pagamento] || 0) + Number(p.total);
+        porTipo[p.tipo] = (porTipo[p.tipo] || 0) + 1;
+        const d = new Date(p.criado_em).toLocaleDateString("pt-BR");
+        porDia[d] = porDia[d] || { n: 0, v: 0 }; porDia[d].n++; porDia[d].v += Number(p.total);
+        (p.itens || []).forEach(i => { porItem[i.nome] = porItem[i.nome] || { q: 0, v: 0 }; porItem[i.nome].q += i.qtd; porItem[i.nome].v += i.preco * i.qtd; });
+      });
+      const top = Object.entries(porItem).sort((a, b) => b[1].q - a[1].q).slice(0, 15);
+      const lin = (a, b) => `<tr><td>${a}</td><td class="n">${b}</td></tr>`;
+      const tipoTxt = p => p.tipo === "entrega" ? "Entrega" : p.tipo === "mesa" ? "Mesa " + esc(p.mesa || "") : "Retirada";
+      const stTxt = { novo: "Novo", andamento: "Em andamento", finalizado: "Finalizado", cancelado: "Cancelado" };
+
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(nomeArq)}</title><style>
+        @page{size:A4;margin:14mm}
+        *{box-sizing:border-box}
+        body{font:12px/1.4 Arial,Helvetica,sans-serif;color:#111;margin:0}
+        h1{font-size:20px;margin:0}
+        h2{font-size:14px;margin:18px 0 6px;border-bottom:2px solid #f5c400;padding-bottom:3px}
+        .sub{color:#555;margin:2px 0 10px}
+        .cards{display:flex;flex-wrap:wrap;gap:8px}
+        .card{border:1px solid #ccc;border-radius:6px;padding:6px 10px;min-width:120px}
+        .card small{display:block;color:#555}.card b{font-size:15px}
+        table{width:100%;border-collapse:collapse}
+        td,th{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}
+        th{background:#f3f3f3}
+        .n{text-align:right;white-space:nowrap}
+        .canc td{color:#999;text-decoration:line-through}
+        .duas{display:flex;gap:16px}.duas>div{flex:1}
+        tr{page-break-inside:avoid}
+      </style></head><body>
+        <h1>MOTA LANCHES — Relatório de vendas</h1>
+        <p class="sub">Período: <b>${esc(titPer)}</b> · Gerado em ${new Date().toLocaleString("pt-BR")}</p>
+        <div class="cards">
+          <div class="card"><small>Faturamento</small><b>${dinheiro(fat)}</b></div>
+          <div class="card"><small>Pedidos</small><b>${validos.length}</b></div>
+          <div class="card"><small>Ticket médio</small><b>${dinheiro(validos.length ? fat / validos.length : 0)}</b></div>
+          <div class="card"><small>Descontos dados</small><b>${dinheiro(soma(validos, p => p.desconto))}</b></div>
+          <div class="card"><small>Taxas de entrega</small><b>${dinheiro(soma(validos, p => p.taxa))}</b></div>
+          <div class="card"><small>Cancelados</small><b>${cancel}</b></div>
+        </div>
+        <div class="duas">
+          <div><h2>Por forma de pagamento</h2><table>
+            ${Object.entries(porPag).map(([k, v]) => lin(esc(k), dinheiro(v))).join("") || lin("Sem vendas", "")}
+            ${lin("🛵 Entregas", porTipo.entrega)}${lin("🏪 Retiradas", porTipo.retirada)}${lin("🍽️ Mesa", porTipo.mesa)}
+          </table></div>
+          <div><h2>Por dia</h2><table><tr><th>Dia</th><th class="n">Pedidos</th><th class="n">Faturamento</th></tr>
+            ${Object.entries(porDia).map(([d, x]) => `<tr><td>${d}</td><td class="n">${x.n}</td><td class="n">${dinheiro(x.v)}</td></tr>`).join("")}
+          </table></div>
+        </div>
+        <h2>Mais vendidos</h2><table><tr><th>Item</th><th class="n">Qtd.</th><th class="n">Valor</th></tr>
+          ${top.map(([n, x]) => `<tr><td>${esc(n)}</td><td class="n">${x.q}</td><td class="n">${dinheiro(x.v)}</td></tr>`).join("") || `<tr><td colspan="3">Sem vendas.</td></tr>`}
+        </table>
+        <h2>Lista de pedidos (${lista.length})</h2><table>
+          <tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Tipo</th><th>Pagamento</th><th>Status</th><th class="n">Total</th></tr>
+          ${lista.map(p => `<tr class="${p.status === "cancelado" ? "canc" : ""}"><td>#${esc(p.numero)}</td><td>${new Date(p.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${esc(p.cliente_nome || "")}</td><td>${tipoTxt(p)}</td><td>${esc(p.pagamento || "")}</td><td>${stTxt[p.status] || esc(p.status)}</td><td class="n">${dinheiro(p.total)}</td></tr>`).join("")}
+        </table>
+      </body></html>`;
+
+      let q = $("quadroRelatorio");
+      if (q) q.remove();
+      q = document.createElement("iframe");
+      q.id = "quadroRelatorio";
+      q.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+      document.body.appendChild(q);
+      q.contentDocument.open(); q.contentDocument.write(html); q.contentDocument.close();
+      setTimeout(() => {
+        try { q.contentWindow.focus(); q.contentWindow.print(); }
+        catch (x) { aviso("Não consegui abrir a janela do PDF.", true); }
+      }, 300);
+      aviso("Em \"Destino\", escolha \"Salvar como PDF\" 📄");
+    } finally {
+      btn.disabled = false;
+    }
+  };
+})();
