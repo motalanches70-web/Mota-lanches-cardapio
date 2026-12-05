@@ -33,7 +33,7 @@ if ($("cardapio")) {
 
   function mostrarLoja() {
     const aberta = lojaAbertaAgora();
-    const gratis = aberta && entregaGratisAgora(D.cfg);
+    const gratis = aberta && !MESA && entregaGratisAgora(D.cfg);
     $("faixaGratis").classList.toggle("escondido", !gratis);
     if (gratis) $("faixaGratis").firstElementChild.textContent = `🛵 Entrega GRÁTIS hoje até ${horaGratis(D.cfg)}! 🎉`;
     $("statusLoja").textContent = aberta ? "Aberto agora" : "Fechado agora";
@@ -141,6 +141,7 @@ if ($("cardapio")) {
     $("horarioLoja").textContent = txtHorario ? "🕒 " + txtHorario : "";
     montarRodape();
     mostrarLoja();
+    montarFaixaMesa();
     desenharCardapio($("busca").value);
     atualizarBarra();
     const aviso = sessionStorage.getItem("mota_aviso");

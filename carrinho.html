@@ -9,8 +9,8 @@
 <link rel="icon" href="assets/img/icone.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/variables.css?v=20261129a">
-<link rel="stylesheet" href="assets/css/style.css?v=20261129a">
+<link rel="stylesheet" href="assets/css/variables.css?v=20261205a">
+<link rel="stylesheet" href="assets/css/style.css?v=20261205a">
 </head>
 <body class="claro" style="padding-bottom:20px">
 
@@ -24,22 +24,29 @@
 
 <div class="aviso-fechada escondido" id="avisoFechada"></div>
 
+<div class="faixa-mesa escondido" id="faixaMesa"></div>
+
 <main class="pagina" id="paginaCarrinho">
   <div class="pagina-cartao">
     <h1>🛍️ Sua sacola</h1>
     <div id="itensSacola"></div>
 
     <div id="areaFinalizar">
-      <label>Como você quer receber?</label>
-      <div class="opcoes" id="opTipo">
-        <button class="opcao marcada" data-valor="entrega">🛵 Entrega</button>
-        <button class="opcao" data-valor="retirada">🏪 Retirar na loja</button>
+      <div class="pix escondido" id="avisoMesa" style="margin-top:12px"></div>
+      <div id="blocoTipo">
+        <label>Como você quer receber?</label>
+        <div class="opcoes" id="opTipo">
+          <button class="opcao marcada" data-valor="entrega">🛵 Entrega</button>
+          <button class="opcao" data-valor="retirada">🏪 Retirar na loja</button>
+        </div>
       </div>
 
-      <label for="nome">Seu nome</label>
+      <label for="nome" id="rotuloNome">Seu nome</label>
       <input class="campo" id="nome" maxlength="80" autocomplete="name">
-      <label for="telefone">Seu WhatsApp</label>
-      <input class="campo" id="telefone" type="tel" maxlength="20" placeholder="(16) 99999-9999" autocomplete="tel">
+      <div id="blocoTelefone">
+        <label for="telefone">Seu WhatsApp</label>
+        <input class="campo" id="telefone" type="tel" maxlength="20" placeholder="(16) 99999-9999" autocomplete="tel">
+      </div>
 
       <div id="camposEntrega">
         <div class="end-linha">
@@ -53,6 +60,7 @@
         <div class="pix" id="avisoTaxa" style="margin-top:12px"></div>
       </div>
 
+      <div id="blocoPagamento">
       <label>Forma de pagamento <span class="dica">(paga na entrega ou na retirada)</span></label>
       <div class="opcoes tres" id="opPagamento">
         <button class="opcao" data-valor="Pix">Pix</button>
@@ -73,6 +81,7 @@
       </div>
       <div id="campoPix" class="escondido"></div>
       <div id="enderecoRetirada" class="escondido"></div>
+      </div>
 
       <div id="blocoCupom" class="escondido">
         <label for="cupom">Tem cupom de desconto?</label>
@@ -101,10 +110,10 @@
 
 <footer id="rodape"></footer>
 
-<script src="assets/js/config.js?v=20261129a"></script>
-<script src="assets/js/cardapio.js?v=20261129a"></script>
+<script src="assets/js/config.js?v=20261205a"></script>
+<script src="assets/js/cardapio.js?v=20261205a"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/comum.js?v=20261129a"></script>
-<script src="assets/js/cart.js?v=20261129a"></script>
+<script src="assets/js/comum.js?v=20261205a"></script>
+<script src="assets/js/cart.js?v=20261205a"></script>
 </body>
 </html>

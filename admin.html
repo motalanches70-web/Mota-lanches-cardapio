@@ -8,9 +8,9 @@
 <meta name="theme-color" content="#0f0f0f">
 <link rel="icon" href="assets/img/icone.png">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/variables.css?v=20261129a">
-<link rel="stylesheet" href="assets/css/style.css?v=20261129a">
-<link rel="stylesheet" href="assets/css/admin.css?v=20261129a">
+<link rel="stylesheet" href="assets/css/variables.css?v=20261205a">
+<link rel="stylesheet" href="assets/css/style.css?v=20261205a">
+<link rel="stylesheet" href="assets/css/admin.css?v=20261205a">
 </head>
 <body class="claro">
 <header class="topo" style="padding:14px 18px">
@@ -184,6 +184,11 @@
   <!-- ESTOQUE DE INGREDIENTES -->
   <!-- MESA: pedido feito pela garçonete -->
   <section class="sec escondido" id="sec-mesa">
+    <div class="bloco" id="blocoContas">
+      <h3 class="titulo-serif">🧾 Contas abertas das mesas</h3>
+      <p class="dica" style="margin-top:6px">Tudo o que cada mesa pediu (pelo QR Code ou pela garçonete) e ainda não pagou. A conta soma sozinha. Na hora de pagar, toque em como o cliente pagou.</p>
+      <div id="listaContas" class="contas-grade"></div>
+    </div>
     <div class="mesa-grade">
       <div class="bloco">
         <h3 class="titulo-serif">🍽️ Pedido na lanchonete</h3>
@@ -361,9 +366,9 @@
 
 <div class="toast escondido" id="toast"></div>
 
-<script src="assets/js/config.js?v=20261129a"></script>
+<script src="assets/js/config.js?v=20261205a"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/comum.js?v=20261129a"></script>
-<script src="assets/js/admin.js?v=20261129a"></script>
+<script src="assets/js/comum.js?v=20261205a"></script>
+<script src="assets/js/admin.js?v=20261205a"></script>
 </body>
 </html>

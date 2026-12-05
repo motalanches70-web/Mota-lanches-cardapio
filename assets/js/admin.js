@@ -246,6 +246,7 @@ async function carregarPedidos() {
   $("nNovos").classList.toggle("escondido", !novos.length);
   $("horaAtualizacao").textContent = "última: " + hora(new Date());
   desenharPedidos(new Set(chegaram));
+  if (secaoAtual === "mesa") carregarContas();
 }
 
 /* ---------- Comanda para impressora térmica de 58 mm ----------
@@ -1072,6 +1073,7 @@ function ingrDoLanche(desc) {
     .filter(t => t && !/^p[ãa]o$/i.test(t) && !/^porção/i.test(t));
 }
 async function abrirMesa() {
+  carregarContas();
   if (!produtos.length) await carregarCardapio();
   const { data } = await banco.from("combos").select("*").eq("ativo", true).order("criado_em");
   combosMesa = data || [];
@@ -1492,3 +1494,68 @@ async function carregarCaixa() {
     }
   };
 })();
+
+
+/* =========================================================
+   CONTAS DAS MESAS — soma sozinha os pedidos "Pagar no final" de cada mesa
+   ========================================================= */
+let contasMesas = {};
+async function carregarContas() {
+  const el = $("listaContas"); if (!el) return;
+  const { data, error } = await banco.from("pedidos").select("*")
+    .eq("tipo", "mesa").eq("pago", false).eq("pagamento", "Pagar no final").neq("status", "cancelado")
+    .order("criado_em", { ascending: true });
+  if (error) return;
+  contasMesas = {};
+  (data || []).forEach(p => { (contasMesas[p.mesa] = contasMesas[p.mesa] || []).push(p); });
+  const mesas = Object.keys(contasMesas).sort((a, b) => Number(a) - Number(b));
+  el.innerHTML = mesas.length ? mesas.map(m => {
+    const lista = contasMesas[m];
+    const total = lista.reduce((s, p) => s + Number(p.total), 0);
+    const itens = lista.flatMap(p => p.itens || []);
+    return `<div class="conta-card">
+      <div class="conta-card-topo"><strong>🍽️ Mesa ${esc(m)}</strong><span>${lista.length} pedido${lista.length > 1 ? "s" : ""} · desde ${hora(new Date(lista[0].criado_em))}</span></div>
+      <ul>${itens.map(i => `<li><span>${i.qtd}x ${esc(i.nome)}${(i.add || []).length ? ` <small>+ ${esc(i.add.map(a => a.nome).join(", "))}</small>` : ""}</span><span>${dinheiro(i.preco * i.qtd)}</span></li>`).join("")}</ul>
+      <div class="conta-card-total"><span>Total</span><strong>${dinheiro(total)}</strong></div>
+      <div class="conta-card-botoes">
+        <span>Fechar conta, pago em:</span>
+        <button class="b-pago" data-fechar-conta="${esc(m)}" data-forma="Dinheiro">💵 Dinheiro</button>
+        <button class="b-pago" data-fechar-conta="${esc(m)}" data-forma="Pix">💠 Pix</button>
+        <button class="b-pago" data-fechar-conta="${esc(m)}" data-forma="Cartão">💳 Cartão</button>
+        <button class="btn-sec" data-fechar-conta="${esc(m)}" data-forma="A prazo">📒 A prazo</button>
+        <button class="btn-sec" data-imprimir-conta="${esc(m)}">🖨️ Imprimir conta</button>
+      </div>
+    </div>`;
+  }).join("") : `<p class="vazio">Nenhuma mesa com conta aberta.</p>`;
+}
+$("listaContas").addEventListener("click", async e => {
+  const imp = e.target.closest("[data-imprimir-conta]");
+  if (imp) {
+    const m = imp.dataset.imprimirConta, lista = contasMesas[m] || [];
+    const total = lista.reduce((s, p) => s + Number(p.total), 0);
+    imprimirComanda({ numero: "Conta", tipo: "mesa", mesa: m, cliente_nome: "Conta da Mesa " + m, telefone: "",
+      itens: lista.flatMap(p => p.itens || []), subtotal: total, desconto: lista.reduce((s, p) => s + Number(p.desconto || 0), 0),
+      taxa: 0, total, pagamento: "Conta da mesa", criado_em: new Date().toISOString() });
+    return;
+  }
+  const b = e.target.closest("[data-fechar-conta]"); if (!b) return;
+  const m = b.dataset.fecharConta, forma = b.dataset.forma, lista = contasMesas[m] || [];
+  if (!lista.length) return;
+  const total = lista.reduce((s, p) => s + Number(p.total), 0);
+  let mudar;
+  if (forma === "A prazo") {
+    const nome = (prompt(`Mesa ${m}: ${dinheiro(total)} a prazo.\nNome de quem vai pagar depois:`) || "").trim();
+    if (!nome) return;
+    mudar = { pagamento: "A prazo", cliente_nome: nome };
+  } else {
+    if (!confirm(`Fechar a conta da Mesa ${m} (${dinheiro(total)}) pago em ${forma}?`)) return;
+    mudar = { pagamento: forma, pago: true, pago_em: new Date().toISOString() };
+  }
+  b.disabled = true;
+  for (const p of lista) {
+    const { error } = await banco.from("pedidos").update(mudar).eq("id", p.id);
+    if (deuErro(error)) { b.disabled = false; return; }
+  }
+  aviso(`Conta da Mesa ${m} fechada ✅`);
+  carregarContas(); carregarPedidos();
+});

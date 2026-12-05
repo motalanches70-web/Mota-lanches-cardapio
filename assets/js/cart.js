@@ -6,6 +6,47 @@ let D = null;                       // dados do cardápio (do banco ou do cardap
 let todosItens = {}, adicionaisPorId = {};
 let sacola = ler("mota_sacola", []);
 
+/* ---------- Pedido pela mesa (QR Code: ?mesa=5&t=codigo) ---------- */
+const MESA = (() => {
+  const p = new URLSearchParams(location.search);
+  const n = parseInt(p.get("mesa"), 10), t = (p.get("t") || "").trim();
+  if (n > 0 && t) {
+    const m = { n: String(n), t, ate: Date.now() + 6 * 3600000 };   // vale por 6 horas
+    guardar("mota_mesa", m);
+    history.replaceState(null, "", location.pathname);              // tira o código da barra de endereço
+    return m;
+  }
+  const m = ler("mota_mesa", null);
+  if (m && m.ate > Date.now()) return m;
+  if (m) guardar("mota_mesa", null);
+  return null;
+})();
+function sairDaMesa() { guardar("mota_mesa", null); location.href = "index.html"; }
+// faixa "Você está na Mesa X" com a conta da mesa (soma sozinha tudo o que a mesa pediu)
+function montarFaixaMesa() {
+  const el = $("faixaMesa"); if (!el || !MESA) return;
+  el.classList.remove("escondido");
+  el.innerHTML = `<div class="faixa-mesa-topo"><span>🍽️ Você está na <strong>Mesa ${esc(MESA.n)}</strong>. Seu pedido vai direto para a cozinha.</span>
+      <button class="btn-sec" id="verConta" type="button">🧾 Ver conta</button></div>
+    <div id="contaMesa" class="escondido"></div>
+    <button class="link-sair-mesa" id="sairMesa" type="button">Não estou na lanchonete</button>`;
+  $("sairMesa").onclick = () => { if (confirm("Sair do pedido da mesa?")) sairDaMesa(); };
+  $("verConta").onclick = async () => {
+    const box = $("contaMesa");
+    if (!box.classList.contains("escondido")) { box.classList.add("escondido"); return; }
+    box.classList.remove("escondido"); box.innerHTML = `<p class="dica">Carregando a conta...</p>`;
+    if (!banco) { box.innerHTML = `<p class="dica">Peça a conta para a garçonete.</p>`; return; }
+    const { data, error } = await banco.rpc("conta_mesa", { p_mesa: MESA.n, p_token: MESA.t });
+    if (error || !data) { box.innerHTML = `<p class="dica">Não conseguimos abrir a conta. Peça para a garçonete.</p>`; return; }
+    const itens = data.itens || [];
+    box.innerHTML = itens.length
+      ? itens.map(i => `<div class="conta-linha"><span>${i.qtd}x ${esc(i.nome)}${(i.add || []).length ? ` <small>+ ${esc(i.add.map(a => a.nome).join(", "))}</small>` : ""}</span><span>${dinheiro(i.preco * i.qtd)}</span></div>`).join("")
+        + `<div class="conta-linha conta-total"><span>Total da mesa</span><span>${dinheiro(Number(data.total))}</span></div>
+           <p class="dica">Para pagar, chame a garçonete ou vá até o caixa.</p>`
+      : `<p class="dica">A mesa ainda não tem pedidos abertos.</p>`;
+  };
+}
+
 const chaveItem = (tipo, id) => tipo + ":" + id;
 const itemDaLinha = l => todosItens[chaveItem(l.tipo, l.id)];
 function precoUnit(l) { return itemDaLinha(l).preco + l.add.reduce((s, a) => s + a.preco * a.qtd, 0); }
@@ -85,7 +126,7 @@ window.addEventListener("pageshow", e => {
    Página carrinho.html — sacola e finalização do pedido
    ===================================================================== */
 if ($("paginaCarrinho")) {
-  let tipo = "entrega", pagamento = "", tipoCartao = "", cupomAtual = null; // cupom: {codigo, pct}
+  let tipo = MESA ? "mesa" : "entrega", pagamento = MESA ? "Pagar no final" : "", tipoCartao = "", cupomAtual = null; // cupom: {codigo, pct}
 
   const contas = () => {
     const sub = subtotalSacola();
@@ -217,7 +258,7 @@ if ($("paginaCarrinho")) {
     if (p.tipo === "entrega") t += `Entrega: ${entregaGratisAgora(D.cfg) ? "GRÁTIS" : c.taxa > 0 ? dinheiro(c.taxa) : "a combinar"}\n`;
     t += `*Total: ${dinheiro(c.total)}*\n\n`;
     t += `Nome: ${p.cliente_nome}\nWhatsApp: ${p.telefone}\n`;
-    t += p.tipo === "entrega" ? `Entregar em: ${p.endereco} — ${p.bairroNome}${p.referencia ? " (" + p.referencia + ")" : ""}\n` : `Vou retirar na loja\n`;
+    t += p.tipo === "entrega" ? `Entregar em: ${p.endereco} — ${p.bairroNome}${p.referencia ? " (" + p.referencia + ")" : ""}\n` : p.tipo === "mesa" ? `Mesa ${p.mesa}\n` : `Vou retirar na loja\n`;
     t += `Pagamento: ${p.pagamento}${p.troco_para ? " (troco para " + dinheiro(p.troco_para) + ")" : ""}${p.pagamento.startsWith("Cartão") && p.tipo === "entrega" ? " — levar maquininha" : ""}\n`;
     if (p.observacao) t += `Obs.: ${p.observacao}\n`;
     return t;
@@ -230,6 +271,7 @@ if ($("paginaCarrinho")) {
     ITEM_INDISPONIVEL: "Um item da sua sacola não está mais disponível. Recarregue a página.",
     BAIRRO_INVALIDO: "Confira o bairro, por favor.",
     DADOS_INVALIDOS: "Confira seus dados (nome, WhatsApp e endereço).",
+    MESA_INVALIDA: "Esse QR Code da mesa não está valendo. Chame a garçonete, por favor.",
     MUITOS_PEDIDOS: "Recebemos vários pedidos seguidos deste número. Aguarde alguns minutos ou fale com a loja pelo WhatsApp."
   };
 
@@ -237,8 +279,8 @@ if ($("paginaCarrinho")) {
     const erro = $("erroPedido"); erro.textContent = "";
     const v = k => $(k).value.trim();
     if (!lojaAbertaAgora()) return erro.textContent = "A loja está fechada agora.";
-    if (v("nome").length < 2) return erro.textContent = "Escreva seu nome.";
-    if (v("telefone").replace(/\D/g, "").length < 10) return erro.textContent = "Escreva seu WhatsApp com DDD.";
+    if (!MESA && v("nome").length < 2) return erro.textContent = "Escreva seu nome.";
+    if (!MESA && v("telefone").replace(/\D/g, "").length < 10) return erro.textContent = "Escreva seu WhatsApp com DDD.";
     if (tipo === "entrega") {
       if (v("rua").length < 3) return erro.textContent = "Escreva a rua para entrega.";
       if (!v("numero")) return erro.textContent = "Escreva o número da casa (ou \"s/n\").";
@@ -252,7 +294,8 @@ if ($("paginaCarrinho")) {
 
     const entrega = tipo === "entrega";
     const pedido = {
-      cliente_nome: v("nome"), telefone: v("telefone"), tipo,
+      cliente_nome: v("nome"), telefone: MESA ? "" : v("telefone"), tipo,
+      mesa: MESA ? MESA.n : null, mesa_token: MESA ? MESA.t : null,
       endereco: entrega ? v("rua") + ", " + v("numero") : null,
       bairro_id: null,
       bairro: entrega ? v("bairro") : null,
@@ -266,7 +309,7 @@ if ($("paginaCarrinho")) {
       bairroNome: v("bairro"),
       itensTexto: sacola.map(l => ({ nome: itemDaLinha(l).nome, preco: precoUnit(l), qtd: l.qtd, obs: l.obs, sem: l.sem, add: l.add }))
     };
-    guardar("mota_cliente", { nome: pedido.cliente_nome, telefone: pedido.telefone, rua: v("rua"), numero: v("numero"), bairro: v("bairro"), referencia: v("referencia") });
+    if (!MESA) guardar("mota_cliente", { nome: pedido.cliente_nome, telefone: pedido.telefone, rua: v("rua"), numero: v("numero"), bairro: v("bairro"), referencia: v("referencia") });
 
     const botao = $("fazerPedido");
     botao.disabled = true; botao.textContent = "Enviando...";
@@ -323,7 +366,17 @@ if ($("paginaCarrinho")) {
     catch (e) { $("itensSacola").innerHTML = `<p class="vazio">Não conseguimos carregar. Confira a internet e recarregue a página.</p>`; return; }
     const d = ler("mota_cliente", {});
     ["nome", "telefone", "rua", "numero", "bairro", "referencia"].forEach(k => { if (d[k] && !$(k).value) $(k).value = d[k]; });
-    $("blocoCupom").classList.toggle("escondido", !D.online);
+    $("blocoCupom").classList.toggle("escondido", !D.online || !!MESA);
+    if (MESA) {
+      // pedido na mesa: sem entrega, sem telefone e paga tudo no final
+      ["blocoTipo", "camposEntrega", "blocoTelefone", "blocoPagamento"].forEach(id => $(id).classList.add("escondido"));
+      $("rotuloNome").textContent = "Seu nome (opcional)";
+      $("avisoMesa").classList.remove("escondido");
+      $("avisoMesa").innerHTML = `🍽️ Pedido para a <strong>Mesa ${esc(MESA.n)}</strong>. Você paga tudo no final, direto com a gente.`;
+      $("fazerPedido").textContent = "Enviar pedido para a cozinha";
+      $("obsGeral").placeholder = "Ex.: trazer tudo junto, sem gelo no refri...";
+      montarFaixaMesa();
+    }
     montarRodape();
     desenharSacola();
     mostrarLoja();
