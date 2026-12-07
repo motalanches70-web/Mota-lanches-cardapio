@@ -1400,11 +1400,16 @@ async function carregarCaixa() {
     return;
   }
 
-  const [{ data: movs }, { data: peds }] = await Promise.all([
+  const ab = caixaAtual.aberto_em, tAb = Date.parse(ab);
+  const [{ data: movs }, { data: pedsTodos }] = await Promise.all([
     banco.from("caixa_movimentos").select("*").eq("caixa_id", caixaAtual.id).order("criado_em", { ascending: false }),
-    banco.from("pedidos").select("*").gte("criado_em", caixaAtual.aberto_em)
+    // pedidos feitos com o caixa aberto + contas de mesa pagas com o caixa aberto (mesmo se pediram antes)
+    banco.from("pedidos").select("*").or(`criado_em.gte."${ab}",pago_em.gte."${ab}"`)
   ]);
-  const r = caixaResumo = resumoCaixa(caixaAtual, movs || [], peds || []);
+  const peds = (pedsTodos || []).filter(p => Date.parse(p.criado_em) >= tAb || (p.pago_em && Date.parse(p.pago_em) >= tAb));
+  const contasPagas = peds.filter(p => p.tipo === "mesa" && p.pago && p.pago_em && Date.parse(p.pago_em) >= tAb)
+    .sort((a, b) => Date.parse(b.pago_em) - Date.parse(a.pago_em));
+  const r = caixaResumo = resumoCaixa(caixaAtual, movs || [], peds);
   const linha = (a, b, cls = "") => `<div class="linha-lista ${cls}"><span>${a}</span><strong>${b}</strong></div>`;
   const nMov = (movs || []).length;
   box.innerHTML = `
@@ -1461,6 +1466,8 @@ async function carregarCaixa() {
           ${linha("Total vendido", dinheiro(r.total), "total")}
         </div>
       </div>
+      ${contasPagas.length ? `<h3 style="margin-top:12px">Contas de mesa pagas (${contasPagas.length})</h3>
+        ${contasPagas.map(p => `<div class="linha-lista"><span>${dataHoraCaixa(p.pago_em)} · 🍽️ ${esc(nomeMesa(p.mesa))} · ${String(p.pagamento) === "Dinheiro" ? "💵" : String(p.pagamento) === "Pix" ? "💠" : "💳"} ${esc(p.pagamento)}</span><strong class="${String(p.pagamento) === "Dinheiro" ? "dif-mais" : ""}">+ ${dinheiro(p.total)}</strong></div>`).join("")}` : ""}
       <h3 style="margin-top:12px">Dinheiro tirado e recebido (${nMov})</h3>
       ${nMov ? (movs || []).map(m => `
         <div class="linha-lista"><span>${dataHoraCaixa(m.criado_em)} · ${esc(m.descricao || (m.tipo === "saida" ? "Tirado" : "Recebido"))}</span>
