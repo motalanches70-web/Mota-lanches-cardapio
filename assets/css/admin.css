@@ -373,3 +373,16 @@ body.claro{--amarelo-texto:#8a6500}
 .add-linha.on strong{color:#17803f}
 .mesa-painel .chip-mesa.tirado{text-decoration:none;font-weight:700}
 .cx-ver{background:#f2f2f2;color:#1a1a1a;border:1px solid #e2e2e2;margin-top:12px}
+/* Comanda no computador: cada lado rola sozinho (lanches de um lado, comanda do outro) */
+@media(min-width:861px){
+  .mesa-grade>.bloco{position:sticky;top:72px;max-height:calc(100vh - 88px);overflow-y:auto;overscroll-behavior:contain}
+}
+.prazo-cx{border-bottom:1px solid #eee;padding:10px 0}
+.prazo-cx-topo{display:flex;align-items:center;gap:10px}
+.prazo-cx-topo>span{flex:1}
+.prazo-cx-topo small{color:#777}
+.prazo-cx-topo .b-pago{flex:0 0 auto;padding:9px 14px}
+.prazo-cx-formas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.prazo-cx-formas span{font-weight:700;font-size:13px}
+.prazo-cx-formas .b-pago{flex:1;min-width:90px}
+.prazo-cx-formas .b-pago{padding:10px 8px;font-size:14px}

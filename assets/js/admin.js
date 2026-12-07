@@ -116,7 +116,7 @@ $("menu").addEventListener("click", e => {
   if (secaoAtual === "pedidos") { carregarPedidos(); document.title = "Painel | Mota Lanches"; }
   if (secaoAtual === "relatorios") { gerarRelatorio(); carregarPrazo(); }
   if (secaoAtual === "mesa") abrirMesa();
-  if (secaoAtual === "caixa") { carregarCaixa(); carregarContas(); }
+  if (secaoAtual === "caixa") { carregarCaixa(); carregarContas(); carregarPrazo(); }
   if (secaoAtual === "cardapio") carregarCardapio();
   if (secaoAtual === "estoque") carregarEstoque();
   if (secaoAtual === "promocoes") carregarPromocoes();
@@ -1261,8 +1261,19 @@ $("mesaEnviar").onclick = async () => {
 async function carregarPrazo() {
   const { data, error } = await banco.from("pedidos").select("*")
     .eq("pagamento", "A prazo").eq("pago", false).neq("status", "cancelado").order("criado_em", { ascending: true });
-  if (error) { $("listaPrazo").innerHTML = ""; return; }
+  if (error) { $("listaPrazo").innerHTML = ""; $("blocoPrazoCx").classList.add("escondido"); return; }
   const total = data.reduce((s, p) => s + Number(p.total), 0);
+  // na aba Caixa: lista simples com o botão "Pago"
+  $("blocoPrazoCx").classList.toggle("escondido", !data.length);
+  $("listaPrazoCx").innerHTML = data.map(p => `<div class="prazo-cx" data-id="${p.id}">
+      <div class="prazo-cx-topo"><span><strong>${esc(p.cliente_nome)}</strong> <small>#${p.numero} · ${new Date(p.criado_em).toLocaleDateString("pt-BR")}</small></span>
+        <strong>${dinheiro(p.total)}</strong><button class="b-pago" data-abrir-pago="${p.id}">✅ Pago</button></div>
+      <div class="prazo-cx-formas escondido" id="formas-${p.id}"><span>Pagou em:</span>
+        <button class="b-pago" data-recebi="${p.id}" data-forma="Dinheiro">💵 Dinheiro</button>
+        <button class="b-pago" data-recebi="${p.id}" data-forma="Pix">💠 Pix</button>
+        <button class="b-pago" data-recebi="${p.id}" data-forma="Cartão de débito">💳 Débito</button>
+        <button class="b-pago" data-recebi="${p.id}" data-forma="Cartão de crédito">💳 Crédito</button></div>
+    </div>`).join("") + (data.length ? `<div class="linha-lista"><span><strong>Total a receber</strong></span><strong>${dinheiro(total)}</strong></div>` : "");
   $("listaPrazo").innerHTML = data.length
     ? data.map(p => `<div class="linha-lista" data-id="${p.id}">
         <span><strong>${esc(p.cliente_nome)}</strong> · #${p.numero}${p.mesa ? " · mesa " + esc(p.mesa) : ""} · ${new Date(p.criado_em).toLocaleDateString("pt-BR")}</span>
@@ -1275,7 +1286,12 @@ async function carregarPrazo() {
       </div>`).join("") + `<div class="linha-lista"><span><strong>Total a receber</strong></span><strong>${dinheiro(total)}</strong></div>`
     : `<p class="vazio">Ninguém devendo. 🎉</p>`;
 }
-$("listaPrazo").addEventListener("click", async e => {
+$("listaPrazoCx").addEventListener("click", e => {
+  const a = e.target.closest("[data-abrir-pago]"); if (a) $("formas-" + a.dataset.abrirPago).classList.toggle("escondido");
+});
+$("listaPrazo").addEventListener("click", e => receberPrazo(e));
+$("listaPrazoCx").addEventListener("click", e => receberPrazo(e));
+async function receberPrazo(e) {
   const b = e.target.closest("[data-recebi]"); if (!b) return;
   const forma = b.dataset.forma || "Dinheiro";
   const { data: ped } = await banco.from("pedidos").select("*").eq("id", b.dataset.recebi).maybeSingle();
@@ -1296,7 +1312,8 @@ $("listaPrazo").addEventListener("click", async e => {
     } else extra = " (o caixa está fechado: lance a entrada quando abrir)";
   }
   aviso("A prazo recebido ✅" + extra); carregarPrazo();
-});
+  if (secaoAtual === "caixa") carregarCaixa();
+}
 
 
 
