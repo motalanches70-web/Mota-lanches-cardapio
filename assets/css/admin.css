@@ -372,3 +372,4 @@ body.claro{--amarelo-texto:#8a6500}
 .add-linha.on{border-color:var(--verde);background:#e9f9ef}
 .add-linha.on strong{color:#17803f}
 .mesa-painel .chip-mesa.tirado{text-decoration:none;font-weight:700}
+.cx-ver{background:#f2f2f2;color:#1a1a1a;border:1px solid #e2e2e2;margin-top:12px}

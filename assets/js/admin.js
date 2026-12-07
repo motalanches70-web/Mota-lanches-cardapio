@@ -1445,8 +1445,8 @@ async function carregarCaixa() {
       </div>
     </div>
 
-    <details class="bloco cx-detalhe">
-      <summary>📋 Ver detalhes do caixa</summary>
+    <details class="bloco cx-detalhe" id="cxDetalhes">
+      <summary>📋 Detalhes do caixa</summary>
       <div class="caixa-grade" style="margin-top:10px">
         <div>
           <h3>Dinheiro na gaveta</h3>
@@ -1519,10 +1519,17 @@ async function carregarCaixa() {
   $("cxCancelarForm").onclick = () => $("cxForm").classList.add("escondido");
   $("cxAbrirFechar").onclick = () => { $("cxFechamento").classList.toggle("escondido"); $("cxContado").focus(); };
 
+  const p_nome = p => p.tipo === "mesa" ? "a conta da " + nomeMesa(p.mesa) : "o pedido #" + p.numero;
   const lancar = tipo => async () => {
     const v = lerValor("cxValor");
     if (!v || v <= 0) return aviso("Escreva o valor.", true);
     const motivo = $("cxMotivo").value.trim();
+    // evita lançar duas vezes: pedido/conta de mesa com o mesmo valor já entra no caixa sozinho
+    if (tipo === "entrada") {
+      const ja = peds.find(p => p.status !== "cancelado" && !["A prazo", "Pagar no final"].includes(String(p.pagamento))
+        && Math.abs(Number(p.total) - v) < 0.01 && Date.now() - Date.parse(p.pago_em || p.criado_em) < 3 * 3600000);
+      if (ja && !confirm(`Atenção: ${p_nome(ja)} de ${dinheiro(v)} (${ja.pagamento}) já entrou no caixa sozinho.\n\nSe for o mesmo dinheiro, toque em Cancelar.\nSe for outra venda, toque em OK.`)) return;
+    }
     const { error } = await banco.from("caixa_movimentos").insert({ caixa_id: caixaAtual.id, tipo, valor: v, descricao: motivo });
     if (deuErro(error)) return;
     aviso(tipo === "saida" ? "Retirada anotada ✅" : "Recebido anotado ✅"); carregarCaixa();
@@ -1538,7 +1545,7 @@ async function carregarCaixa() {
     if (!confirm("Apagar este lançamento?")) return;
     const { error } = await banco.from("caixa_movimentos").delete().eq("id", b.dataset.apagarMov);
     if (deuErro(error)) return;
-    carregarCaixa();
+    await carregarCaixa(); if ($("cxDetalhes")) $("cxDetalhes").open = true;   // continua com os detalhes abertos
   });
   const somarNotas = () => {
     let s = 0;
