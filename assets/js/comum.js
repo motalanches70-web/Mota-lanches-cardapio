@@ -229,3 +229,22 @@ function horaGratis(cfg) {
   const [h, m] = t.split(":");
   return h + "h" + (m === "00" ? "" : m);
 }
+
+/* ---------- Mesa (QR Code): quando o caixa fecha a conta, o celular sai da mesa sozinho ---------- */
+function vigiarContaMesa() {
+  const checar = async () => {
+    const m = ler("mota_mesa", null);
+    if (!m || !m.pediu || !banco) return;            // só depois que este celular fez pedido
+    const { data, error } = await banco.rpc("conta_mesa", { p_mesa: m.n, p_token: m.t });
+    if (error || !data || Number(data.pedidos) > 0) return;   // ainda tem conta aberta
+    guardar("mota_mesa", null);
+    const fx = document.getElementById("faixaMesa"); if (fx) fx.classList.add("escondido");
+    const d = document.createElement("div"); d.className = "conta-fechada";
+    d.innerHTML = `<div class="conta-fechada-caixa"><div style="font-size:44px">✅</div><strong>Conta da Mesa ${esc(m.n)} fechada!</strong>
+      <p>Obrigado pela visita e volte sempre 💛</p><button class="btn-principal" type="button">OK</button></div>`;
+    d.querySelector("button").onclick = () => { location.href = "index.html"; };
+    document.body.appendChild(d);
+  };
+  setTimeout(checar, 1500); setInterval(checar, 20000);
+}
+vigiarContaMesa();

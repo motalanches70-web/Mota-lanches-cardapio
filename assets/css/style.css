@@ -265,3 +265,7 @@ body.claro{background:#fff;color:#1a1a1a;--txt:#1a1a1a;--txt2:#666;--linha:#e4e4
 .link-sair-mesa{background:none;border:0;color:#8a6500;text-decoration:underline;font-size:12px;margin-top:6px;padding:0;cursor:pointer}
 @media(max-width:660px){.faixa-mesa{margin:12px 12px 0}}
 #avisoMesa{word-break:normal}
+.conta-fechada{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.conta-fechada-caixa{background:#fff;color:#1a1a1a;border-radius:18px;padding:26px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.conta-fechada-caixa strong{display:block;font-size:20px;margin-top:6px}
+.conta-fechada-caixa p{margin:8px 0 16px;color:#555}

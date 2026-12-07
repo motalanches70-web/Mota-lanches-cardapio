@@ -341,6 +341,7 @@ if ($("paginaCarrinho")) {
       return;
     }
     const { pedido_id, pedido_numero, pedido_total } = data[0];
+    if (MESA) { MESA.pediu = true; guardar("mota_mesa", MESA); }   // para sair da mesa quando a conta for fechada
 
     if (C.NTFY_TOPICO) {
       fetch("https://ntfy.sh/" + encodeURIComponent(C.NTFY_TOPICO), {
