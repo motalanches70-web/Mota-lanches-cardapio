@@ -1290,11 +1290,11 @@ $("listaPrazo").addEventListener("click", async e => {
     const aberto = (cx || []).find(c => !c.fechado_em);
     if (aberto) {
       const { error: e2 } = await banco.from("caixa_movimentos").insert({ caixa_id: aberto.id, tipo: "entrada", valor: Number(ped.total),
-        descricao: ("📒 Fiado recebido: " + ped.cliente_nome + " #" + ped.numero).slice(0, 120) });
+        descricao: ("📒 A prazo recebido: " + ped.cliente_nome + " #" + ped.numero).slice(0, 120) });
       extra = e2 ? " (lance a entrada no caixa à mão)" : " e entrou no caixa 💵";
     } else extra = " (o caixa está fechado: lance a entrada quando abrir)";
   }
-  aviso("Fiado recebido ✅" + extra); carregarPrazo();
+  aviso("A prazo recebido ✅" + extra); carregarPrazo();
 });
 
 
@@ -1352,6 +1352,8 @@ function resumoCaixa(c, movs, peds) {
   const r = {
     inicial: Number(c.valor_inicial) || 0,
     dinheiro: grupo(p => pag(p) === "Dinheiro"),
+    dinEntrega: grupo(p => pag(p) === "Dinheiro" && p.tipo !== "mesa"),
+    dinMesa: grupo(p => pag(p) === "Dinheiro" && p.tipo === "mesa"),
     pix: grupo(p => pag(p) === "Pix"),
     cartao: grupo(p => pag(p).startsWith("Cartão")),
     prazo: grupo(p => pag(p) === "A prazo"),
@@ -1362,6 +1364,8 @@ function resumoCaixa(c, movs, peds) {
     total: vale.reduce((s, p) => s + Number(p.total), 0), pedidos: vale.length
   };
   r.recebido = r.recDinheiro + r.recPix + r.recDebito + r.recCredito;
+  // a prazo pago em dinheiro (aparece numa linha separada na gaveta)
+  r.prazoRec = movs.filter(m => m.tipo === "entrada" && /^📒 (A prazo|Fiado) recebido/.test(String(m.descricao || ""))).reduce((s, m) => s + Number(m.valor), 0);
   r.total += r.recebido;
   r.naGaveta = Math.round((r.inicial + r.dinheiro.v + r.entradas - r.saidas) * 100) / 100;
   return r;
@@ -1432,7 +1436,7 @@ async function carregarCaixa() {
       </div>
       <div class="cx-rapidos">
         ${["🍞 Compras", "🛵 Motoboy", "🪙 Troco", "🏦 Retirada para o cofre"].map(t => `<button type="button" class="chip-rapido" data-lado="saida" data-motivo="${t}">${t}</button>`).join("")}
-        ${[RECEBIDO.dinheiro, RECEBIDO.pix, RECEBIDO.debito, RECEBIDO.credito, "📒 Fiado recebido"].map(t => `<button type="button" class="chip-rapido" data-lado="entrada" data-motivo="${t}">${t}</button>`).join("")}
+        ${[RECEBIDO.dinheiro, RECEBIDO.pix, RECEBIDO.debito, RECEBIDO.credito, "📒 A prazo recebido"].map(t => `<button type="button" class="chip-rapido" data-lado="entrada" data-motivo="${t}">${t}</button>`).join("")}
       </div>
       <p class="dica escondido" id="cxAvisoFora">💡 Pix e cartão ficam anotados no caixa, mas <strong>não mudam o dinheiro da gaveta</strong>.</p>
       <div class="linha-form" style="margin-top:10px">
@@ -1448,13 +1452,15 @@ async function carregarCaixa() {
           <h3>Dinheiro na gaveta</h3>
           ${linha("Troco inicial", dinheiro(r.inicial))}
           ${linha(`Vendas em dinheiro (${r.dinheiro.n})`, "+ " + dinheiro(r.dinheiro.v))}
-          ${linha("Recebido em dinheiro", "+ " + dinheiro(r.entradas))}
+          ${linha("Recebido em dinheiro", "+ " + dinheiro(r.entradas - r.prazoRec))}
+          ${linha("A prazo recebido", "+ " + dinheiro(r.prazoRec))}
           ${linha("Tirado", "− " + dinheiro(r.saidas), "saida")}
           ${linha("= Dinheiro no caixa", dinheiro(r.naGaveta), "total")}
         </div>
         <div>
           <h3>Vendas (${r.pedidos} pedidos)</h3>
-          ${linha(`💵 Dinheiro (${r.dinheiro.n})`, dinheiro(r.dinheiro.v))}
+          ${linha(`💵 Dinheiro (entregas) (${r.dinEntrega.n})`, dinheiro(r.dinEntrega.v))}
+          ${r.dinMesa.n ? linha(`🍽️ Dinheiro (mesas) (${r.dinMesa.n})`, dinheiro(r.dinMesa.v)) : ""}
           ${linha(`💠 Pix (${r.pix.n})`, dinheiro(r.pix.v))}
           ${linha(`💳 Cartão (${r.cartao.n})`, dinheiro(r.cartao.v))}
           ${r.recDinheiro ? linha("💵 Recebido no balcão (dinheiro)", dinheiro(r.recDinheiro)) : ""}
