@@ -1270,7 +1270,8 @@ async function carregarPrazo() {
           <span class="recebi-em">Recebi em:
             <button class="btn-sec" data-recebi="${p.id}" data-forma="Dinheiro">💵 Dinheiro</button>
             <button class="btn-sec" data-recebi="${p.id}" data-forma="Pix">💠 Pix</button>
-            <button class="btn-sec" data-recebi="${p.id}" data-forma="Cartão">💳 Cartão</button></span></span>
+            <button class="btn-sec" data-recebi="${p.id}" data-forma="Cartão de débito">💳 Débito</button>
+            <button class="btn-sec" data-recebi="${p.id}" data-forma="Cartão de crédito">💳 Crédito</button></span></span>
       </div>`).join("") + `<div class="linha-lista"><span><strong>Total a receber</strong></span><strong>${dinheiro(total)}</strong></div>`
     : `<p class="vazio">Ninguém devendo. 🎉</p>`;
 }
@@ -1356,6 +1357,8 @@ function resumoCaixa(c, movs, peds) {
     dinMesa: grupo(p => pag(p) === "Dinheiro" && p.tipo === "mesa"),
     pix: grupo(p => pag(p) === "Pix"),
     cartao: grupo(p => pag(p).startsWith("Cartão")),
+    debito: grupo(p => pag(p) === "Cartão de débito"),
+    credito: grupo(p => pag(p).startsWith("Cartão") && pag(p) !== "Cartão de débito"),   // "Cartão" sem dizer qual conta como crédito
     prazo: grupo(p => pag(p) === "A prazo"),
     noFinal: grupo(p => pag(p) === "Pagar no final"),
     entradas: movs.filter(m => m.tipo === "entrada" && !foraDaGaveta(m)).reduce((s, m) => s + Number(m.valor), 0),
@@ -1364,6 +1367,11 @@ function resumoCaixa(c, movs, peds) {
     total: vale.reduce((s, p) => s + Number(p.total), 0), pedidos: vale.length
   };
   r.recebido = r.recDinheiro + r.recPix + r.recDebito + r.recCredito;
+  // Pix e cartão recebidos no caixa somam junto com os do site (valor e quantidade)
+  const nMovDe = t => movs.filter(m => m.tipo === "entrada" && String(m.descricao || "").startsWith(t)).length;
+  r.pixTudo = { n: r.pix.n + nMovDe(RECEBIDO.pix), v: r.pix.v + r.recPix };
+  r.debitoTudo = { n: r.debito.n + nMovDe(RECEBIDO.debito), v: r.debito.v + r.recDebito };
+  r.creditoTudo = { n: r.credito.n + nMovDe(RECEBIDO.credito), v: r.credito.v + r.recCredito };
   // a prazo pago em dinheiro (aparece numa linha separada na gaveta)
   r.prazoRec = movs.filter(m => m.tipo === "entrada" && /^📒 (A prazo|Fiado) recebido/.test(String(m.descricao || ""))).reduce((s, m) => s + Number(m.valor), 0);
   r.total += r.recebido;
@@ -1461,12 +1469,10 @@ async function carregarCaixa() {
           <h3>Vendas (${r.pedidos} pedidos)</h3>
           ${linha(`💵 Dinheiro (entregas) (${r.dinEntrega.n})`, dinheiro(r.dinEntrega.v))}
           ${r.dinMesa.n ? linha(`🍽️ Dinheiro (mesas) (${r.dinMesa.n})`, dinheiro(r.dinMesa.v)) : ""}
-          ${linha(`💠 Pix (${r.pix.n})`, dinheiro(r.pix.v))}
-          ${linha(`💳 Cartão (${r.cartao.n})`, dinheiro(r.cartao.v))}
+          ${linha(`💠 Pix (${r.pixTudo.n})`, dinheiro(r.pixTudo.v))}
+          ${linha(`💳 Cartão de débito (${r.debitoTudo.n})`, dinheiro(r.debitoTudo.v))}
+          ${linha(`💳 Cartão de crédito (${r.creditoTudo.n})`, dinheiro(r.creditoTudo.v))}
           ${r.recDinheiro ? linha("💵 Recebido no balcão (dinheiro)", dinheiro(r.recDinheiro)) : ""}
-          ${r.recPix ? linha("💠 Recebido no balcão (Pix)", dinheiro(r.recPix)) : ""}
-          ${r.recDebito ? linha("💳 Recebido no balcão (débito)", dinheiro(r.recDebito)) : ""}
-          ${r.recCredito ? linha("💳 Recebido no balcão (crédito)", dinheiro(r.recCredito)) : ""}
           ${r.prazo.n ? linha(`📒 A prazo (${r.prazo.n})`, dinheiro(r.prazo.v)) : ""}
           ${r.noFinal.n ? linha(`⏳ Mesa, ainda sem pagar (${r.noFinal.n})`, dinheiro(r.noFinal.v)) : ""}
           ${linha("Total vendido", dinheiro(r.total), "total")}
@@ -1702,7 +1708,8 @@ async function carregarContas() {
         <span>Fechar conta, pago em:</span>
         <button class="b-pago" data-fechar-conta="${esc(m)}" data-forma="Dinheiro">💵 Dinheiro</button>
         <button class="b-pago" data-fechar-conta="${esc(m)}" data-forma="Pix">💠 Pix</button>
-        <button class="b-pago" data-fechar-conta="${esc(m)}" data-forma="Cartão">💳 Cartão</button>
+        <button class="b-pago" data-fechar-conta="${esc(m)}" data-forma="Cartão de débito">💳 Débito</button>
+        <button class="b-pago" data-fechar-conta="${esc(m)}" data-forma="Cartão de crédito">💳 Crédito</button>
         <button class="btn-sec" data-fechar-conta="${esc(m)}" data-forma="A prazo">📒 A prazo</button>
         <button class="btn-sec" data-imprimir-conta="${esc(m)}">🖨️ Imprimir conta</button>
       </div>
