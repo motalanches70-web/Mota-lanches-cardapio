@@ -116,7 +116,7 @@ $("menu").addEventListener("click", e => {
   if (secaoAtual === "pedidos") { carregarPedidos(); document.title = "Painel | Mota Lanches"; }
   if (secaoAtual === "relatorios") { gerarRelatorio(); carregarPrazo(); }
   if (secaoAtual === "mesa") abrirMesa();
-  if (secaoAtual === "caixa") carregarCaixa();
+  if (secaoAtual === "caixa") { carregarCaixa(); carregarContas(); }
   if (secaoAtual === "cardapio") carregarCardapio();
   if (secaoAtual === "estoque") carregarEstoque();
   if (secaoAtual === "promocoes") carregarPromocoes();
@@ -246,8 +246,11 @@ async function carregarPedidos() {
   $("nNovos").classList.toggle("escondido", !novos.length);
   $("horaAtualizacao").textContent = "última: " + hora(new Date());
   desenharPedidos(new Set(chegaram));
-  if (secaoAtual === "mesa") carregarContas();
+  if (secaoAtual === "caixa") carregarContas();
 }
+
+// "Mesa 5" quando é número; senão o próprio texto (ex.: "Balcão · João")
+const nomeMesa = m => /^\d+$/.test(String(m || "").trim()) ? "Mesa " + String(m).trim() : String(m || "Balcão");
 
 /* ---------- Comanda para impressora térmica de 58 mm ----------
    Imprime só a comanda (num quadro escondido), do tamanho do papel,
@@ -274,8 +277,8 @@ function imprimirComanda(p) {
   </style></head><body>
     <div class="c g">MOTA LANCHES</div>
     <div class="c num">#${p.numero}</div>
-    <div class="c">${quando} · <b>${entrega ? "ENTREGA" : p.tipo === "mesa" ? "MESA " + esc(p.mesa || "") : "RETIRADA"}</b></div>${L}
-    ${p.tipo === "mesa" ? `<div class="c num">MESA ${esc(p.mesa || "")}</div>` : ""}
+    <div class="c">${quando} · <b>${entrega ? "ENTREGA" : p.tipo === "mesa" ? esc(nomeMesa(p.mesa)).toUpperCase() : "RETIRADA"}</b></div>${L}
+    ${p.tipo === "mesa" ? `<div class="c num">${esc(nomeMesa(p.mesa)).toUpperCase()}</div>` : ""}
     <div><b>${esc(p.cliente_nome)}</b></div>${p.telefone ? `<div>${esc(p.telefone)}</div>` : ""}
     ${entrega ? `<div>${esc(p.endereco || "")}${p.bairro ? " - " + esc(p.bairro) : ""}</div>${p.referencia ? `<div>Ref.: ${esc(p.referencia)}</div>` : ""}` : ""}${L}
     ${itens}${L}
@@ -342,7 +345,7 @@ function cartaoPedido(p, chegou) {
   const noFinal = String(p.pagamento) === "Pagar no final";
   if (p.status !== "cancelado") {
     if (p.pago) extras += `<button class="b-despagar" data-pago="${p.id}" data-v="0">↩ ${ehPix ? "Voltar para aguardando Pix" : "Desmarcar pago"}</button>`;
-    else if (noFinal) botoes += `<div class="receber-como"><span>Recebido em:</span>${["Dinheiro", "Pix", "Cartão"].map(f => `<button class="b-pago" data-pago="${p.id}" data-v="1" data-forma="${f}">${f === "Dinheiro" ? "💵 " : f === "Pix" ? "💠 " : "💳 "}${f}</button>`).join("")}</div>`;
+    else if (noFinal) { if (p.status === "finalizado") botoes += `<p class="pagar-no-caixa">💵 A conta da mesa fecha na aba <strong>Caixa</strong></p>`; }
     else if (String(p.pagamento) !== "A prazo") botoes += `<button class="b-pago" data-pago="${p.id}" data-v="1">✅ ${ehPix ? "Pix recebido" : "Marcar como pago"}</button>`;
   }
   if (tel) extras += `<a class="b-whats" target="_blank" href="${whats}">💬 Avisar cliente no WhatsApp</a>`;
@@ -359,9 +362,9 @@ function cartaoPedido(p, chegou) {
   extras += `<button class="b-print" data-imprimir="${p.id}">🖨️ Imprimir comanda</button>`;
   if (ativo) extras += `<button class="b-cancelar" data-st="cancelado" data-id="${p.id}">✕ Cancelar pedido</button>`;
   extras += `<button class="b-excluir" data-excluir="${p.id}">🗑 Excluir</button>`;
-  botoes += `<details class="mais-opcoes" data-ped="${p.id}" ${maisAbertos.has(p.id) ? "open" : ""}><summary>⋯ Mais opções</summary><div class="mais-opcoes-lista">${extras}</div></details>`;
+  botoes += `<div class="mais-opcoes-lista">${extras}</div>`;   // outras opções sempre à mostra
   return `<div class="ped st-${p.status} ${chegou ? "chegou" : ""}" id="p-${p.id}">
-    <div class="ped-topo"><span class="ped-num">#${p.numero}</span><span>${hora(p.criado_em)} · <strong>${p.tipo === "entrega" ? "🛵 ENTREGA" : p.tipo === "mesa" ? "🍽️ MESA " + esc(p.mesa || "") : "🏪 RETIRADA"}</strong></span></div>
+    <div class="ped-topo"><span class="ped-num">#${p.numero}</span><span>${hora(p.criado_em)} · <strong>${p.tipo === "entrega" ? "🛵 ENTREGA" : p.tipo === "mesa" ? "🍽️ " + esc(nomeMesa(p.mesa)).toUpperCase() : "🏪 RETIRADA"}</strong></span></div>
     ${p.status === "cancelado" ? `<span class="selo-cancelado">CANCELADO</span>` : p.status === "finalizado" ? `<span class="selo-fim">FINALIZADO</span>` : ""}
     ${p.status === "cancelado" ? "" : String(p.pagamento) === "Pix"
       ? (p.pago ? `<span class="selo-pago">✅ PIX CONCLUÍDO</span>` : `<span class="selo-aguardando">⏳ AGUARDANDO PIX</span>`)
@@ -1101,31 +1104,40 @@ async function abrirMesa() {
 function desenharMesaCardapio() {
   const f = slug($("mesaBusca").value).replace(/-/g, " ").trim();
   const bate = (p) => !f || slug(p.nome + " " + (p.codigo || "")).replace(/-/g, " ").includes(f);
-  let html = "";
-  categorias.forEach(c => {
+  let html = "", chips = [];
+  const naComanda = (tipo, id) => comanda.filter(l => l.tipo === tipo && l.id === id).reduce((s, l) => s + l.qtd, 0);
+  const qtdTag = n => n ? `<em class="mesa-qtd">${n}</em>` : "";
+  categorias.forEach((c, k) => {
     const lista = produtos.filter(p => p.categoria === c.nome && p.ativo && bate(p));
     if (!lista.length) return;
-    html += `<p class="grupo-titulo">${esc(c.nome)}</p><div class="mesa-lista">` + lista.map(p =>
-      `<button class="mesa-item" data-tipo="produto" data-id="${esc(p.id)}" ${p.em_falta ? "disabled" : ""}>
-        <span>${p.codigo ? `<span class="cod">${esc(p.codigo)}</span> ` : ""}${esc(p.nome)}${p.em_falta ? " (em falta)" : ""}</span><strong>${dinheiro(precoProd(p))}</strong></button>`).join("") + `</div>`;
+    chips.push(`<button type="button" class="chip-cat" data-ir="mcat${k}">${esc(c.nome)}</button>`);
+    html += `<p class="grupo-titulo" id="mcat${k}">${esc(c.nome)}</p><div class="mesa-lista">` + lista.map(p =>
+      `<button class="mesa-item ${naComanda("produto", p.id) ? "tem" : ""}" data-tipo="produto" data-id="${esc(p.id)}" data-nome="${esc(p.nome)}" ${p.em_falta ? "disabled" : ""}>
+        <span>${qtdTag(naComanda("produto", p.id))}${p.codigo ? `<span class="cod">${esc(p.codigo)}</span> ` : ""}${esc(p.nome)}${p.em_falta ? " (em falta)" : ""}</span><strong>${dinheiro(precoProd(p))}</strong></button>`).join("") + `</div>`;
   });
   const cb = combosMesa.filter(bate);
-  if (cb.length) html += `<p class="grupo-titulo">Combos</p><div class="mesa-lista">` + cb.map(c =>
-    `<button class="mesa-item" data-tipo="combo" data-id="${esc(c.id)}"><span>🔥 ${esc(c.nome)}</span><strong>${dinheiro(c.preco)}</strong></button>`).join("") + `</div>`;
+  if (cb.length) {
+    chips.push(`<button type="button" class="chip-cat" data-ir="mcatcombo">🔥 Combos</button>`);
+    html += `<p class="grupo-titulo" id="mcatcombo">Combos</p><div class="mesa-lista">` + cb.map(c =>
+    `<button class="mesa-item ${naComanda("combo", c.id) ? "tem" : ""}" data-tipo="combo" data-id="${esc(c.id)}" data-nome="Combo ${esc(c.nome)}"><span>${qtdTag(naComanda("combo", c.id))}🔥 ${esc(c.nome)}</span><strong>${dinheiro(c.preco)}</strong></button>`).join("") + `</div>`;
+  }
+  $("mesaCats").innerHTML = chips.length > 1 ? chips.join("") : "";
   $("mesaCardapio").innerHTML = html || `<p class="vazio">Nada encontrado.</p>`;
 }
 $("mesaBusca").addEventListener("input", desenharMesaCardapio);
 $("mesaCardapio").addEventListener("click", e => {
   const b = e.target.closest(".mesa-item"); if (!b) return;
-  if (b.dataset.tipo === "combo") {
+  const igual = comanda.find(l => l.tipo === b.dataset.tipo && l.id === b.dataset.id && !l.sem.length && !l.add.length && !l.obs);
+  if (igual) igual.qtd++;
+  else if (b.dataset.tipo === "combo") {
     const c = combosMesa.find(x => x.id === b.dataset.id);
     comanda.push({ tipo: "combo", id: c.id, nome: "Combo " + c.nome, preco: Number(c.preco), qtd: 1, obs: "", sem: [], add: [], opcoes: false, ingr: [] });
   } else {
     const p = produtos.find(x => x.id === b.dataset.id);
-    comanda.push({ tipo: "produto", id: p.id, nome: p.nome, preco: precoProd(p), qtd: 1, obs: "", sem: [], add: [], opcoes: p.tem_opcoes, ingr: p.tem_opcoes ? ingrDoLanche(p.descricao) : [] });
+    comanda.push({ tipo: "produto", id: p.id, nome: p.nome, bebida: /bebida/i.test(p.categoria || ""), preco: precoProd(p), qtd: 1, obs: "", sem: [], add: [], opcoes: p.tem_opcoes, ingr: p.tem_opcoes ? ingrDoLanche(p.descricao) : [] });
   }
   desenharComanda();
-  aviso("✓ " + b.querySelector("span").textContent.trim() + " na comanda");
+  aviso("✓ " + b.dataset.nome + " na comanda");
 });
 function totalLinha(l) { return (l.preco + l.add.reduce((s, a) => s + a.preco * a.qtd, 0)) * l.qtd; }
 function desenharComanda() {
@@ -1137,20 +1149,60 @@ function desenharComanda() {
         <div class="qtd-ctrl"><button data-m="menos" aria-label="Diminuir">−</button><span>${l.qtd}</span><button data-m="mais" aria-label="Aumentar">+</button></div>
         <span class="mesa-valor">${dinheiro(totalLinha(l))}</span>
       </div>
-      ${l.ingr.length ? `<div class="mesa-chips"><span class="dica">Tirar:</span>${l.ingr.map(t => `<button class="chip-mesa ${l.sem.includes(t) ? "tirado" : ""}" data-m="sem" data-v="${esc(t)}">${l.sem.includes(t) ? "✕ " : ""}${esc(t)}</button>`).join("")}</div>` : ""}
-      ${l.opcoes && ativos.length ? `<div class="mesa-chips">
-        ${l.add.map((a, k) => `<button class="chip-mesa com" data-m="tiraadd" data-k="${k}">+ ${a.qtd > 1 ? a.qtd + "x " : ""}${esc(a.nome)} ✕</button>`).join("")}
-        <select class="campo mesa-add" data-m="add"><option value="">+ Adicional</option>${ativos.map(a => `<option value="${a.id}">${esc(a.nome)} (+${dinheiro(Number(a.preco))})</option>`).join("")}</select></div>` : ""}
-      <input class="campo mesa-obs" data-m="obs" value="${esc(l.obs)}" placeholder="Observação deste item (ex.: bem passado)" maxlength="140">
-    </div>`).join("") : `<p class="vazio">Nenhum item ainda. Toque nos lanches ao lado.</p>`;
-  $("mesaTotal").textContent = dinheiro(comanda.reduce((s, l) => s + totalLinha(l), 0));
+      ${mudancas(l) ? `<p class="mesa-mudancas">${mudancas(l)}</p>` : ""}
+      ${l.ingr.length || (l.opcoes && ativos.length) ? `<div class="mesa-abas">
+        ${l.ingr.length ? `<button class="mesa-aba ${l.painel === "tirar" ? "on" : ""}" data-m="painel" data-v="tirar">➖ Tirar</button>` : ""}
+        ${l.opcoes && ativos.length ? `<button class="mesa-aba ${l.painel === "add" ? "on" : ""}" data-m="painel" data-v="add">➕ Adicional</button>` : ""}
+      </div>` : ""}
+      ${l.painel === "tirar" ? `<div class="mesa-painel"><p class="dica">Toque no que é para <strong>tirar</strong>:</p><div class="mesa-chips">${l.ingr.map(t => `<button class="chip-mesa ${l.sem.includes(t) ? "tirado" : ""}" data-m="sem" data-v="${esc(t)}">${l.sem.includes(t) ? "✕ sem " : ""}${esc(t)}</button>`).join("")}</div></div>` : ""}
+      ${l.painel === "add" ? `<div class="mesa-painel"><p class="dica">Toque para <strong>colocar</strong> (toque de novo para tirar):</p><div class="add-lista">
+        ${ativos.map(a => { const tem = l.add.some(x => x.id === a.id);
+          return `<button class="add-linha ${tem ? "on" : ""}" data-m="addchip" data-id="${a.id}"><span>${tem ? "✅" : "⬜"} ${esc(a.nome)}</span><strong>+ ${dinheiro(Number(a.preco))}</strong></button>`; }).join("")}</div></div>` : ""}
+      ${l.bebida ? "" : `<label class="mesa-obs-rot">📝 Observação</label>
+      <input class="campo mesa-obs" data-m="obs" value="${esc(l.obs)}" placeholder="Ex.: bem passado" maxlength="140">`}
+    </div>`).join("") : `<p class="vazio">Nenhum item ainda. Toque nos lanches para colocar aqui.</p>`;
+  const total = comanda.reduce((s, l) => s + totalLinha(l), 0), qtd = comanda.reduce((s, l) => s + l.qtd, 0);
+  $("mesaTotal").textContent = dinheiro(total);
+  if ($("mesaCardapio").childElementCount) desenharMesaCardapio();
+  // barrinha do celular: mostra a comanda e leva até ela
+  $("mesaBarra").classList.toggle("escondido", !qtd);
+  $("mesaBarra").innerHTML = `<span>🧾 Comanda · ${qtd} ${qtd === 1 ? "item" : "itens"}</span><strong>${dinheiro(total)} ▸</strong>`;
 }
+// resumo do que mudou no lanche (aparece mesmo com o "Tirar, adicional..." fechado)
+function mudancas(l) {
+  const partes = [];
+  if (l.sem.length) partes.push("sem " + l.sem.map(esc).join(", "));
+  l.add.forEach(a => partes.push("+ " + (a.qtd > 1 ? a.qtd + "x " : "") + esc(a.nome)));
+  return partes.join(" · ");
+}
+$("mesaItens").addEventListener("toggle", e => {
+  const d = e.target; if (!d.classList || !d.classList.contains("mesa-mudar")) return;
+  const l = comanda[d.closest("[data-n]").dataset.n]; if (l) l.aberto = d.open;
+}, true);
+$("mesaCats").addEventListener("click", e => {
+  const c = e.target.closest("[data-ir]"); if (c) $(c.dataset.ir).scrollIntoView({ behavior: "smooth", block: "start" });
+});
+// números das mesas para tocar (em vez de digitar)
+$("mesaNums").innerHTML = Array.from({ length: 6 }, (_, i) => `<button type="button" class="chip-cat" data-mesa="${i + 1}">${i + 1}</button>`).join("");
+const marcarMesa = () => $("mesaNums").querySelectorAll("[data-mesa]").forEach(b => b.classList.toggle("marcado", b.dataset.mesa === $("mesaNum").value.trim()));
+$("mesaNums").addEventListener("click", e => {
+  const b = e.target.closest("[data-mesa]"); if (!b) return;
+  $("mesaNum").value = $("mesaNum").value.trim() === b.dataset.mesa ? "" : b.dataset.mesa; marcarMesa();
+});
+$("mesaNum").addEventListener("input", marcarMesa);
+$("mesaBarra").onclick = () => $("mesaComanda").scrollIntoView({ behavior: "smooth", block: "start" });
 $("mesaItens").addEventListener("click", e => {
   const b = e.target.closest("button[data-m]"); if (!b) return;
   const l = comanda[b.closest("[data-n]").dataset.n];
   if (b.dataset.m === "mais") l.qtd++;
   if (b.dataset.m === "menos") { l.qtd--; if (l.qtd <= 0) comanda.splice(comanda.indexOf(l), 1); }
   if (b.dataset.m === "sem") { const v = b.dataset.v; l.sem = l.sem.includes(v) ? l.sem.filter(x => x !== v) : l.sem.concat(v); }
+  if (b.dataset.m === "painel") l.painel = l.painel === b.dataset.v ? null : b.dataset.v;   // abre um, fecha o outro
+  if (b.dataset.m === "addchip") {   // toca para colocar, toca de novo para tirar
+    const a = adicionais.find(x => String(x.id) === b.dataset.id);
+    const k = l.add.findIndex(x => x.id === a.id);
+    if (k >= 0) l.add.splice(k, 1); else l.add.push({ id: a.id, nome: a.nome, preco: Number(a.preco), qtd: 1 });
+  }
   if (b.dataset.m === "tiraadd") { const a = l.add[b.dataset.k]; a.qtd > 1 ? a.qtd-- : l.add.splice(b.dataset.k, 1); }
   desenharComanda();
 });
@@ -1163,7 +1215,7 @@ $("mesaItens").addEventListener("change", e => {
     if (ja) ja.qtd++; else l.add.push({ id: a.id, nome: a.nome, preco: Number(a.preco), qtd: 1 });
     desenharComanda();
   }
-  if (el.dataset.m === "obs") l.obs = el.value.trim();
+  if (el.dataset.m === "obs") { l.obs = el.value.trim(); desenharComanda(); }
 });
 $("mesaPag").addEventListener("click", e => {
   const b = e.target.closest(".opcao"); if (!b) return;
@@ -1173,13 +1225,13 @@ $("mesaPag").addEventListener("click", e => {
 $("mesaEnviar").onclick = async () => {
   const erro = $("mesaErro"); erro.textContent = "";
   document.querySelectorAll(".mesa-obs").forEach(el => { comanda[el.closest("[data-n]").dataset.n].obs = el.value.trim(); });
-  const mesa = $("mesaNum").value.trim();
-  if (!mesa) { erro.textContent = "Escreva o número da mesa."; $("mesaNum").focus(); return; }
+  const nomeCli = $("mesaNome").value.trim();
+  const mesa = $("mesaNum").value.trim() || (nomeCli ? ("Balcão · " + nomeCli).slice(0, 20) : "Balcão");   // mesa é opcional
   if (!comanda.length) { erro.textContent = "Coloque pelo menos um item na comanda."; return; }
   if (pagMesa === "A prazo" && !$("mesaNome").value.trim()) { erro.textContent = "Para vender a prazo, escreva o nome do cliente."; $("mesaNome").focus(); return; }
   const botao = $("mesaEnviar"); botao.disabled = true; botao.textContent = "Enviando...";
   const pedido = {
-    tipo: "mesa", mesa, cliente_nome: $("mesaNome").value.trim() || null, pagamento: pagMesa,
+    tipo: "mesa", mesa, cliente_nome: nomeCli || (/^\d+$/.test(mesa) ? null : "Balcão"), pagamento: pagMesa,
     observacao: $("mesaObs").value.trim(),
     itens: comanda.map(l => ({ tipo: l.tipo, id: l.id, qtd: l.qtd, obs: l.obs, sem: l.sem, add: l.add.map(a => ({ id: a.id, qtd: a.qtd })) }))
   };
@@ -1195,12 +1247,12 @@ $("mesaEnviar").onclick = async () => {
     return;
   }
   const { pedido_id, pedido_numero } = data[0];
-  aviso(`Pedido #${pedido_numero} da mesa ${mesa} enviado! 🍽️`);
+  aviso(`Pedido #${pedido_numero} (${nomeMesa(mesa)}) enviado! 🍽️`);
   if ($("mesaImprimir").checked) {
     const { data: pd } = await banco.from("pedidos").select("*").eq("id", pedido_id).maybeSingle();
     if (pd) imprimirComanda(pd);
   }
-  comanda = []; $("mesaNum").value = ""; $("mesaNome").value = ""; $("mesaObs").value = "";
+  comanda = []; $("mesaNum").value = ""; $("mesaNome").value = ""; $("mesaObs").value = ""; marcarMesa();
   desenharComanda(); carregarEstoque();
 };
 
@@ -1536,7 +1588,7 @@ async function carregarCaixa() {
       });
       const top = Object.entries(porItem).sort((a, b) => b[1].q - a[1].q).slice(0, 15);
       const lin = (a, b) => `<tr><td>${a}</td><td class="n">${b}</td></tr>`;
-      const tipoTxt = p => p.tipo === "entrega" ? "Entrega" : p.tipo === "mesa" ? "Mesa " + esc(p.mesa || "") : "Retirada";
+      const tipoTxt = p => p.tipo === "entrega" ? "Entrega" : p.tipo === "mesa" ? esc(nomeMesa(p.mesa)) : "Retirada";
       const stTxt = { novo: "Novo", andamento: "Em andamento", finalizado: "Finalizado", cancelado: "Cancelado" };
 
       const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(nomeArq)}</title><style>
@@ -1617,12 +1669,13 @@ async function carregarContas() {
   contasMesas = {};
   (data || []).forEach(p => { (contasMesas[p.mesa] = contasMesas[p.mesa] || []).push(p); });
   const mesas = Object.keys(contasMesas).sort((a, b) => Number(a) - Number(b));
+  $("blocoContas").classList.toggle("escondido", !mesas.length);
   el.innerHTML = mesas.length ? mesas.map(m => {
     const lista = contasMesas[m];
     const total = lista.reduce((s, p) => s + Number(p.total), 0);
     const itens = lista.flatMap(p => p.itens || []);
     return `<div class="conta-card">
-      <div class="conta-card-topo"><strong>🍽️ Mesa ${esc(m)}</strong><span>${lista.length} pedido${lista.length > 1 ? "s" : ""} · desde ${hora(new Date(lista[0].criado_em))}</span></div>
+      <div class="conta-card-topo"><strong>🍽️ ${esc(nomeMesa(m))}</strong><span>${lista.length} pedido${lista.length > 1 ? "s" : ""} · desde ${hora(new Date(lista[0].criado_em))}</span></div>
       <ul>${itens.map(i => `<li><span>${i.qtd}x ${esc(i.nome)}${(i.add || []).length ? ` <small>+ ${esc(i.add.map(a => a.nome).join(", "))}</small>` : ""}</span><span>${dinheiro(i.preco * i.qtd)}</span></li>`).join("")}</ul>
       <div class="conta-card-total"><span>Total</span><strong>${dinheiro(total)}</strong></div>
       <div class="conta-card-botoes">
@@ -1641,7 +1694,7 @@ $("listaContas").addEventListener("click", async e => {
   if (imp) {
     const m = imp.dataset.imprimirConta, lista = contasMesas[m] || [];
     const total = lista.reduce((s, p) => s + Number(p.total), 0);
-    imprimirComanda({ numero: "Conta", tipo: "mesa", mesa: m, cliente_nome: "Conta da Mesa " + m, telefone: "",
+    imprimirComanda({ numero: "Conta", tipo: "mesa", mesa: m, cliente_nome: "Conta: " + nomeMesa(m), telefone: "",
       itens: lista.flatMap(p => p.itens || []), subtotal: total, desconto: lista.reduce((s, p) => s + Number(p.desconto || 0), 0),
       taxa: 0, total, pagamento: "Conta da mesa", criado_em: new Date().toISOString() });
     return;
@@ -1652,11 +1705,11 @@ $("listaContas").addEventListener("click", async e => {
   const total = lista.reduce((s, p) => s + Number(p.total), 0);
   let mudar;
   if (forma === "A prazo") {
-    const nome = (prompt(`Mesa ${m}: ${dinheiro(total)} a prazo.\nNome de quem vai pagar depois:`) || "").trim();
+    const nome = (prompt(`${nomeMesa(m)}: ${dinheiro(total)} a prazo.\nNome de quem vai pagar depois:`) || "").trim();
     if (!nome) return;
     mudar = { pagamento: "A prazo", cliente_nome: nome };
   } else {
-    if (!confirm(`Fechar a conta da Mesa ${m} (${dinheiro(total)}) pago em ${forma}?`)) return;
+    if (!confirm(`Fechar a conta de ${nomeMesa(m)} (${dinheiro(total)}) pago em ${forma}?`)) return;
     mudar = { pagamento: forma, pago: true, pago_em: new Date().toISOString() };
   }
   b.disabled = true;
@@ -1664,8 +1717,8 @@ $("listaContas").addEventListener("click", async e => {
     const { error } = await banco.from("pedidos").update(mudar).eq("id", p.id);
     if (deuErro(error)) { b.disabled = false; return; }
   }
-  aviso(`Conta da Mesa ${m} fechada ✅`);
-  carregarContas(); carregarPedidos();
+  aviso(`Conta de ${nomeMesa(m)} fechada ✅`);
+  carregarContas(); carregarPedidos(); carregarCaixa();
 });
 
 

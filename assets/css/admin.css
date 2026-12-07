@@ -239,7 +239,7 @@ body.claro{--amarelo-texto:#8a6500}
 
 /* Aba Mesa (garçonete) */
 .mesa-grade{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:start}
-@media(max-width:860px){.mesa-grade{grid-template-columns:1fr}.mesa-comanda{order:-1}}
+@media(max-width:860px){.mesa-grade{grid-template-columns:1fr}}
 .mesa-comanda{position:sticky;top:70px}
 @media(max-width:860px){.mesa-comanda{position:static}}
 .mesa-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:6px 0 4px}
@@ -339,3 +339,36 @@ body.claro{--amarelo-texto:#8a6500}
 .cx-detalhe>summary::after{content:" ▾";color:#999}
 .cx-detalhe[open]>summary::after{content:" ▴"}
 .gratis-chave{margin:10px 0 4px;font-size:17px}.gratis-outro{margin-top:12px}.gratis-outro summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--texto-suave,#777)}
+.pagar-no-caixa{width:100%;margin:2px 0;padding:9px 10px;border-radius:10px;background:#fff7d6;border:1px dashed #e0b400;font-size:14px;text-align:center}
+
+.mesa-mudancas{margin:6px 0 0;font-size:13px;color:#8a6500;font-weight:600}
+.mesa-mudar{margin-top:8px}
+.mesa-mudar summary{cursor:pointer;font-size:13px;font-weight:700;color:#666;padding:4px 0}
+.mesa-barra{display:none}
+@media(max-width:860px){.mesa-barra{display:flex;position:fixed;left:12px;right:12px;bottom:12px;z-index:50;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;border-radius:14px;background:var(--amarelo);color:#111;font-weight:800;font-size:16px;box-shadow:0 6px 20px rgba(0,0,0,.25);border:0}
+  #sec-mesa{padding-bottom:80px}}
+.mesa-barra.escondido{display:none!important}
+.mesa-cats{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.mesa-cats::-webkit-scrollbar{display:none}
+.chip-cat{flex:0 0 auto;border:1px solid #ddd;background:#fff;color:#1a1a1a;border-radius:99px;padding:8px 13px;font-weight:700;font-size:14px;white-space:nowrap;cursor:pointer}
+.chip-cat.marcado{background:var(--amarelo);border-color:var(--amarelo);color:#111}
+.mesa-nums{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.mesa-nums .chip-cat{min-width:44px;text-align:center;padding:9px 0}
+.mesa-qtd{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;margin-right:6px;border-radius:99px;background:var(--verde);color:#fff;font-style:normal;font-weight:800;font-size:12px}
+.mesa-item.tem{border-color:var(--verde)!important;background:rgba(23,128,63,.06)!important}
+.grupo-titulo{scroll-margin-top:130px}
+.mesa-grade>*{min-width:0}
+@media(max-width:860px){body:has(#mesaBarra:not(.escondido)) .toast{bottom:86px}}
+.mesa-obs-rot{display:block;margin:8px 0 4px;font-size:13px;font-weight:700}
+.mesa-abas{display:flex;gap:8px;margin-top:8px}
+.mesa-aba{flex:1;padding:10px;border-radius:10px;border:1px solid #ddd;background:#f6f6f6;font-weight:800;font-size:14px;color:#333;cursor:pointer}
+.mesa-aba.on{background:var(--amarelo);border-color:var(--amarelo);color:#111}
+.mesa-painel{margin-top:8px;padding:10px;border-radius:10px;background:#fafafa;border:1px solid #eee}
+.mesa-painel .dica{margin:0 0 6px}
+.mesa-painel .mesa-chips{margin-top:0}
+.add-lista{display:flex;flex-direction:column;gap:6px}
+.add-linha{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;border:1px solid #e2e2e2;background:#fff;font-size:15px;color:#1a1a1a;cursor:pointer;text-align:left}
+.add-linha strong{white-space:nowrap;color:#555;font-size:14px}
+.add-linha.on{border-color:var(--verde);background:#e9f9ef}
+.add-linha.on strong{color:#17803f}
+.mesa-painel .chip-mesa.tirado{text-decoration:none;font-weight:700}

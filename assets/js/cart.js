@@ -28,9 +28,7 @@ function montarFaixaMesa() {
   el.classList.remove("escondido");
   el.innerHTML = `<div class="faixa-mesa-topo"><span>🍽️ Você está na <strong>Mesa ${esc(MESA.n)}</strong>. Seu pedido vai direto para a cozinha.</span>
       <button class="btn-sec" id="verConta" type="button">🧾 Ver conta</button></div>
-    <div id="contaMesa" class="escondido"></div>
-    <button class="link-sair-mesa" id="sairMesa" type="button">Não estou na lanchonete</button>`;
-  $("sairMesa").onclick = () => { if (confirm("Sair do pedido da mesa?")) sairDaMesa(); };
+    <div id="contaMesa" class="escondido"></div>`;
   $("verConta").onclick = async () => {
     const box = $("contaMesa");
     if (!box.classList.contains("escondido")) { box.classList.add("escondido"); return; }
@@ -372,7 +370,7 @@ if ($("paginaCarrinho")) {
       ["blocoTipo", "camposEntrega", "blocoTelefone", "blocoPagamento"].forEach(id => $(id).classList.add("escondido"));
       $("rotuloNome").textContent = "Seu nome (opcional)";
       $("avisoMesa").classList.remove("escondido");
-      $("avisoMesa").innerHTML = `🍽️ Pedido para a <strong>Mesa ${esc(MESA.n)}</strong>. Você paga tudo no final, direto com a gente.`;
+      $("avisoMesa").innerHTML = `🍽️ Pedido da <strong>Mesa ${esc(MESA.n)}</strong>`;
       $("fazerPedido").textContent = "Enviar pedido para a cozinha";
       $("obsGeral").placeholder = "Ex.: trazer tudo junto, sem gelo no refri...";
       montarFaixaMesa();

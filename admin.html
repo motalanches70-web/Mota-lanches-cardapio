@@ -8,9 +8,9 @@
 <meta name="theme-color" content="#0f0f0f">
 <link rel="icon" href="assets/img/icone.png">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/variables.css?v=20261207l">
-<link rel="stylesheet" href="assets/css/style.css?v=20261207l">
-<link rel="stylesheet" href="assets/css/admin.css?v=20261207l">
+<link rel="stylesheet" href="assets/css/variables.css?v=20261208f">
+<link rel="stylesheet" href="assets/css/style.css?v=20261208f">
+<link rel="stylesheet" href="assets/css/admin.css?v=20261208f">
 </head>
 <body class="claro">
 <header class="topo" style="padding:14px 18px">
@@ -58,6 +58,7 @@
   <nav class="menu-adm" id="menu">
     <button data-sec="pedidos" class="ativa">📋 Pedidos<span class="n escondido" id="nNovos"></span></button>
     <button data-sec="caixa">💵 Caixa</button>
+    <button data-sec="mesa">🧾 Comanda</button>
     <button type="button" class="menu-mais" id="menuMais">☰ Mais<span class="n escondido" id="nMais">!</span></button>
     <div class="menu-extra escondido" id="menuExtra">
       <button data-sec="cardapio">🍔 Cardápio<span class="n escondido" id="nBaixo"></span></button>
@@ -82,6 +83,11 @@
   <!-- RELATÓRIOS -->
   <!-- CAIXA: dinheiro na gaveta, entradas e saídas -->
   <section class="sec escondido" id="sec-caixa">
+    <div class="bloco escondido" id="blocoContas">
+      <h3 class="titulo-serif">🧾 Contas das mesas</h3>
+      <p class="dica" style="margin-top:6px">A conta soma sozinha. Quando o cliente pagar, toque em como ele pagou.</p>
+      <div id="listaContas" class="contas-grade"></div>
+    </div>
     <div id="caixaConteudo"><p class="vazio">Carregando...</p></div>
   </section>
 
@@ -186,29 +192,25 @@
   <!-- ESTOQUE DE INGREDIENTES -->
   <!-- MESA: pedido feito pela garçonete -->
   <section class="sec escondido" id="sec-mesa">
-    <div class="bloco" id="blocoContas">
-      <h3 class="titulo-serif">🧾 Contas abertas das mesas</h3>
-      <p class="dica" style="margin-top:6px">Tudo o que cada mesa pediu (pelo QR Code ou pela garçonete) e ainda não pagou. A conta soma sozinha. Na hora de pagar, toque em como o cliente pagou.</p>
-      <div id="listaContas" class="contas-grade"></div>
-    </div>
+    <button class="mesa-barra escondido" id="mesaBarra" type="button"></button>
     <div class="mesa-grade">
       <div class="bloco">
-        <h3 class="titulo-serif">🍽️ Pedido na lanchonete</h3>
-        <p class="dica" style="margin-top:6px">Para a garçonete anotar o pedido de quem vai comer aqui. Toque no lanche para colocar na comanda. O pedido vai direto para a aba <strong>Pedidos</strong>.</p>
+        <h3 class="titulo-serif">🍔 Toque no lanche</h3>
         <input class="campo" id="mesaBusca" placeholder="🔎 Procurar lanche (nome ou código)" style="margin-top:10px">
+        <div class="mesa-cats" id="mesaCats"></div>
         <div id="mesaCardapio"></div>
       </div>
-      <div class="bloco mesa-comanda">
-        <h3>Comanda</h3>
+      <div class="bloco mesa-comanda" id="mesaComanda">
+        <h3 class="titulo-serif">🧾 Comanda</h3>
         <div class="linha-form" style="margin-top:8px">
-          <label style="flex:0 0 110px">Mesa<input class="campo" id="mesaNum" inputmode="numeric" placeholder="Ex.: 5" maxlength="10"></label>
+          <label style="flex:0 0 130px">Mesa <span class="dica">(opcional)</span><input class="campo" id="mesaNum" inputmode="numeric" placeholder="Ex.: 5" maxlength="10"></label>
           <label style="flex:1">Nome do cliente <span class="dica">(opcional)</span><input class="campo" id="mesaNome" maxlength="60"></label>
         </div>
+        <div class="mesa-nums" id="mesaNums"></div>
         <div id="mesaItens"><p class="vazio">Nenhum item ainda.</p></div>
-        <label for="mesaObs">Observação do pedido</label>
-        <textarea class="campo" id="mesaObs" maxlength="300" placeholder="Ex.: trazer tudo junto"></textarea>
-        <label style="margin-top:10px">Pagamento</label>
-        <div class="mesa-pag" id="mesaPag">
+        <label for="mesaObs" style="margin-top:10px">📝 Observação do pedido</label>
+        <input class="campo" id="mesaObs" maxlength="300" placeholder="Ex.: sem cebola">
+        <div class="mesa-pag escondido" id="mesaPag">
           <button class="opcao marcada" data-valor="Pagar no final">Pagar no final</button>
           <button class="opcao" data-valor="Dinheiro">Dinheiro</button>
           <button class="opcao" data-valor="Pix">Pix</button>
@@ -371,9 +373,9 @@
 
 <div class="toast escondido" id="toast"></div>
 
-<script src="assets/js/config.js?v=20261207l"></script>
+<script src="assets/js/config.js?v=20261208f"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/comum.js?v=20261207l"></script>
-<script src="assets/js/admin.js?v=20261207l"></script>
+<script src="assets/js/comum.js?v=20261208f"></script>
+<script src="assets/js/admin.js?v=20261208f"></script>
 </body>
 </html>
