@@ -93,8 +93,8 @@ async function vigiarLoja(aoMudar) {
   setInterval(async () => {
     if (!D) return;
     if (banco) {
-      const { data } = await banco.from("config").select("aberta,horarios,entrega_gratis_ate").eq("id", 1).maybeSingle();
-      if (data) { D.cfg.aberta = data.aberta; D.cfg.horarios = data.horarios; D.cfg.entrega_gratis_ate = data.entrega_gratis_ate; }
+      const { data } = await banco.from("config").select("*").eq("id", 1).maybeSingle();
+      if (data) { D.cfg.aberta = data.aberta; D.cfg.horarios = data.horarios; D.cfg.entrega_gratis_ate = data.entrega_gratis_ate; D.cfg.entrega_gratis_todo_dia = !!data.entrega_gratis_todo_dia; }
     }
     const agora = lojaAbertaAgora();
     if (agora !== estavaAberta) { estavaAberta = agora; aoMudar(); }

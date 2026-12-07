@@ -301,3 +301,41 @@ body.claro{--amarelo-texto:#8a6500}
 .conta-card-botoes{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .conta-card-botoes span{width:100%;font-size:13px;font-weight:700}
 .conta-card-botoes button{flex:1;min-width:90px;padding:9px 8px;border-radius:10px;font-weight:700}
+
+/* Painel mais simples */
+.menu-adm{flex-wrap:wrap}
+.menu-extra{display:flex;flex-wrap:wrap;gap:8px;width:100%;padding-top:8px;border-top:1px dashed #ddd;margin-top:4px}
+.menu-extra.escondido{display:none}
+.menu-mais.ativa{background:#1a1a1a!important;color:#fff!important}
+.acoes .b-grande{flex:1 1 100%;font-size:17px;padding:14px}
+.mais-opcoes{width:100%;margin-top:4px}
+.mais-opcoes summary{cursor:pointer;list-style:none;text-align:center;padding:9px;border-radius:10px;background:#f2f2f2;color:#444;font-weight:700;font-size:14px}
+.mais-opcoes summary::-webkit-details-marker{display:none}
+.mais-opcoes[open] summary{background:#e6e6e6}
+.mais-opcoes-lista{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.mais-opcoes-lista>*{flex:1 1 45%;text-align:center}
+
+/* Caixa: motivos rápidos, contar notas, fiado */
+.cx-rapidos{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.cx-rapidos span{font-size:13px;font-weight:700;color:#666}
+.chip-rapido{background:#f4f4f4;border:1px solid #ddd;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:600;color:#1a1a1a}
+.chip-rapido.marcado{background:var(--amarelo);border-color:var(--amarelo)}
+.cx-notas{margin-top:12px}
+.cx-notas summary{cursor:pointer;font-weight:700;color:#8a6500}
+.cx-notas-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:8px}
+.cx-notas-grade label{font-size:13px}
+.recebi-em{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.recebi-em .btn-sec{padding:6px 10px;font-size:13px}
+#listaPrazo .linha-lista{flex-wrap:wrap;gap:8px}
+
+/* Caixa simples */
+.cx-acoes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.cx-grande{width:100%;padding:18px 12px;border-radius:16px;font-size:18px;font-weight:800;border:0;cursor:pointer}
+.cx-tirar{background:#c8323a;color:#fff}
+.cx-colocar{background:var(--verde);color:#062b14}
+.cx-fechar{background:#1a1a1a;color:#fff;margin:4px 0 12px}
+.cx-detalhe>summary{cursor:pointer;font-weight:800;font-size:16px;list-style:none}
+.cx-detalhe>summary::-webkit-details-marker{display:none}
+.cx-detalhe>summary::after{content:" ▾";color:#999}
+.cx-detalhe[open]>summary::after{content:" ▴"}
+.gratis-chave{margin:10px 0 4px;font-size:17px}.gratis-outro{margin-top:12px}.gratis-outro summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--texto-suave,#777)}

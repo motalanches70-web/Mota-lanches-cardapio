@@ -111,7 +111,7 @@ async function entrarPainel() {
 $("menu").addEventListener("click", e => {
   const b = e.target.closest("button[data-sec]"); if (!b) return;
   secaoAtual = b.dataset.sec;
-  document.querySelectorAll("#menu button").forEach(x => x.classList.toggle("ativa", x === b));
+  document.querySelectorAll("#menu button[data-sec]").forEach(x => x.classList.toggle("ativa", x === b));
   document.querySelectorAll(".sec").forEach(s => s.classList.toggle("escondido", s.id !== "sec-" + secaoAtual));
   if (secaoAtual === "pedidos") { carregarPedidos(); document.title = "Painel | Mota Lanches"; }
   if (secaoAtual === "relatorios") { gerarRelatorio(); carregarPrazo(); }
@@ -323,34 +323,43 @@ function mensagemBase(p, nome) {
   return `Olá, ${nome}. Infelizmente seu pedido #${p.numero} foi cancelado. Qualquer dúvida, é só chamar aqui.`;
 }
 
+// lembra quais "Mais opções" estão abertos (o painel se atualiza sozinho a cada 10 s)
+const maisAbertos = new Set();
+document.addEventListener("toggle", e => {
+  const d = e.target; if (!d.classList || !d.classList.contains("mais-opcoes")) return;
+  if (d.open) maisAbertos.add(d.dataset.ped); else maisAbertos.delete(d.dataset.ped);
+}, true);
+
 function cartaoPedido(p, chegou) {
   const tel = String(p.telefone).replace(/\D/g, "");
   const whats = "https://wa.me/" + (tel.startsWith("55") ? tel : "55" + tel) + "?text=" + encodeURIComponent(mensagemCliente(p));
-  let botoes = "";
-  if (p.status === "novo") botoes += `<button class="b-andamento" data-st="andamento" data-id="${p.id}">▶ Em andamento</button>`;
-  if (p.status === "andamento") botoes += `<button class="b-finalizar" data-st="finalizado" data-id="${p.id}">✓ Finalizar</button>`;
-  if (p.status === "novo" || p.status === "andamento") botoes += `<button class="b-cancelar" data-st="cancelado" data-id="${p.id}">Cancelar</button>`;
+  // botões principais (o que a loja usa sempre) e "Mais opções" (o resto, escondido)
+  let botoes = "", extras = "";
+  const ativo = p.status === "novo" || p.status === "andamento";
+  if (p.status === "novo") botoes += `<button class="b-andamento b-grande" data-st="andamento" data-id="${p.id}">▶ Começar a preparar</button>`;
+  if (p.status === "andamento") botoes += `<button class="b-finalizar b-grande" data-st="finalizado" data-id="${p.id}">✅ Pronto / Entregue</button>`;
   const ehPix = String(p.pagamento) === "Pix";
   const noFinal = String(p.pagamento) === "Pagar no final";
-  if (p.status !== "cancelado") botoes += p.pago
-    ? `<button class="b-despagar" data-pago="${p.id}" data-v="0">↩ ${ehPix ? "Voltar para aguardando Pix" : "Desmarcar pago"}</button>`
-    : noFinal
-      // mesa "pagar no final": escolher como recebeu, para o caixa saber se o dinheiro entrou na gaveta
-      ? `<div class="receber-como"><span>Recebido em:</span>${["Dinheiro", "Pix", "Cartão"].map(f => `<button class="b-pago" data-pago="${p.id}" data-v="1" data-forma="${f}">${f === "Dinheiro" ? "💵 " : f === "Pix" ? "💠 " : "💳 "}${f}</button>`).join("")}</div>`
-      : `<button class="b-pago" data-pago="${p.id}" data-v="1">✅ ${ehPix ? "Pix concluído" : "Marcar como pago"}</button>`;
-  if (tel) botoes += `<a class="b-whats" target="_blank" href="${whats}">💬 Avisar cliente pelo WhatsApp</a>`;
-  // Pix ainda não pago: botões para mandar a chave/código Pix ao cliente
+  if (p.status !== "cancelado") {
+    if (p.pago) extras += `<button class="b-despagar" data-pago="${p.id}" data-v="0">↩ ${ehPix ? "Voltar para aguardando Pix" : "Desmarcar pago"}</button>`;
+    else if (noFinal) botoes += `<div class="receber-como"><span>Recebido em:</span>${["Dinheiro", "Pix", "Cartão"].map(f => `<button class="b-pago" data-pago="${p.id}" data-v="1" data-forma="${f}">${f === "Dinheiro" ? "💵 " : f === "Pix" ? "💠 " : "💳 "}${f}</button>`).join("")}</div>`;
+    else if (String(p.pagamento) !== "A prazo") botoes += `<button class="b-pago" data-pago="${p.id}" data-v="1">✅ ${ehPix ? "Pix recebido" : "Marcar como pago"}</button>`;
+  }
+  if (tel) extras += `<a class="b-whats" target="_blank" href="${whats}">💬 Avisar cliente no WhatsApp</a>`;
+  // Pix ainda não pago: mandar a chave/código Pix ao cliente
   const codPix = tel && ehPix && !p.pago && p.status !== "cancelado" ? pixCopiaCola(Object.assign({ pix_nome: "", pix_cidade: "" }, cfg), Number(p.total), "MOTA" + p.numero) : "";
   if (codPix) {
     const nome = esc(p.cliente_nome.split(" ")[0]);
     const msgPix = `Olá, ${p.cliente_nome.split(" ")[0]}! Segue o Pix do seu pedido #${p.numero} na Mota Lanches.\n\n` +
       `Valor: *${dinheiro(p.total)}*\nChave Pix: ${cfg.chave_pix}${cfg.pix_nome ? "\nNome: " + cfg.pix_nome : ""}\n\n` +
       `Ou use o *Pix copia e cola* (copie o código abaixo e cole no app do banco):\n\n${codPix}`;
-    botoes += `<a class="b-whats b-enviar-pix" target="_blank" href="https://wa.me/${tel.startsWith("55") ? tel : "55" + tel}?text=${encodeURIComponent(msgPix)}">💠 Enviar Pix para ${nome}</a>`;
-    botoes += `<button class="b-copiar-pix btn-copiar-pix" data-codigo="${esc(codPix)}">📋 Copiar código Pix</button>`;
+    extras += `<a class="b-whats b-enviar-pix" target="_blank" href="https://wa.me/${tel.startsWith("55") ? tel : "55" + tel}?text=${encodeURIComponent(msgPix)}">💠 Enviar Pix para ${nome}</a>`;
+    extras += `<button class="b-copiar-pix btn-copiar-pix" data-codigo="${esc(codPix)}">📋 Copiar código Pix</button>`;
   }
-  botoes += `<button class="b-print" data-imprimir="${p.id}" title="Imprimir comanda">🖨️</button>`;
-  botoes += `<button class="b-excluir" data-excluir="${p.id}">Excluir</button>`;
+  extras += `<button class="b-print" data-imprimir="${p.id}">🖨️ Imprimir comanda</button>`;
+  if (ativo) extras += `<button class="b-cancelar" data-st="cancelado" data-id="${p.id}">✕ Cancelar pedido</button>`;
+  extras += `<button class="b-excluir" data-excluir="${p.id}">🗑 Excluir</button>`;
+  botoes += `<details class="mais-opcoes" data-ped="${p.id}" ${maisAbertos.has(p.id) ? "open" : ""}><summary>⋯ Mais opções</summary><div class="mais-opcoes-lista">${extras}</div></details>`;
   return `<div class="ped st-${p.status} ${chegou ? "chegou" : ""}" id="p-${p.id}">
     <div class="ped-topo"><span class="ped-num">#${p.numero}</span><span>${hora(p.criado_em)} · <strong>${p.tipo === "entrega" ? "🛵 ENTREGA" : p.tipo === "mesa" ? "🍽️ MESA " + esc(p.mesa || "") : "🏪 RETIRADA"}</strong></span></div>
     ${p.status === "cancelado" ? `<span class="selo-cancelado">CANCELADO</span>` : p.status === "finalizado" ? `<span class="selo-fim">FINALIZADO</span>` : ""}
@@ -901,10 +910,17 @@ async function carregarPromocoes() {
 }
 /* Entrega grátis até um horário */
 function mostrarGratis() {
-  const on = entregaGratisAgora(cfg);
-  $("gratisStatus").innerHTML = on ? `<strong style="color:#17803f">✅ Ligada</strong> — entrega grátis até <strong>${horaGratis(cfg)}</strong>. Depois volta a taxa normal sozinha.`
-    : "Desligada. Os clientes pagam a taxa de entrega normal.";
+  const on = entregaGratisAgora(cfg), todoDia = !!cfg.entrega_gratis_todo_dia;
+  $("gratisTodoDia").checked = todoDia;
+  $("gratisStatus").innerHTML = todoDia ? (on ? "✅ Ligada agora. Desliga sozinha à meia-noite e liga de novo às 6h." : "🌙 Madrugada: taxa normal. Liga sozinha às 6h.")
+    : on ? `✅ Ligada só hoje, até <strong>${horaGratis(cfg)}</strong>.`
+    : "Desligada. O cliente paga a taxa normal.";
 }
+$("gratisTodoDia").onchange = async e => {
+  const on = e.target.checked;
+  if (!(await salvarConfig({ entrega_gratis_todo_dia: on }, on ? "Entrega grátis todo dia até meia-noite 🎉" : "Entrega grátis automática desligada"))) { e.target.checked = !on; return; }
+  mostrarGratis();
+};
 // próxima vez que o relógio de Brasília marcar "hh:mm" (hoje ou amanhã)
 function proximoHorario(hhmm) {
   const [h, m] = hhmm.split(":").map(Number);
@@ -919,7 +935,10 @@ async function ligarGratis(hhmm) {
 }
 $("gratisMeiaNoite").onclick = () => ligarGratis("00:00");
 $("gratisLigar").onclick = () => { if (!$("gratisHora").value) return aviso("Escolha o horário.", true); ligarGratis($("gratisHora").value); };
-$("gratisDesligar").onclick = async () => { if (await salvarConfig({ entrega_gratis_ate: null }, "Entrega grátis desligada")) mostrarGratis(); };
+$("gratisDesligar").onclick = async () => {
+  const campos = { entrega_gratis_ate: null }; if (cfg.entrega_gratis_todo_dia) campos.entrega_gratis_todo_dia = false;
+  if (await salvarConfig(campos, "Entrega grátis desligada")) mostrarGratis();
+};
 $("salvarPix").onclick = () => {
   const v = num($("descPix").value || "0");
   if (isNaN(v) || v < 0 || v > 50) return aviso("Use um número de 0 a 50.", true);
@@ -1195,16 +1214,35 @@ async function carregarPrazo() {
   $("listaPrazo").innerHTML = data.length
     ? data.map(p => `<div class="linha-lista" data-id="${p.id}">
         <span><strong>${esc(p.cliente_nome)}</strong> · #${p.numero}${p.mesa ? " · mesa " + esc(p.mesa) : ""} · ${new Date(p.criado_em).toLocaleDateString("pt-BR")}</span>
-        <span style="display:flex;gap:8px;align-items:center"><strong>${dinheiro(p.total)}</strong><button class="btn-sec" data-recebi="${p.id}">✅ Recebi</button></span>
+        <span style="display:flex;gap:8px;align-items:center"><strong>${dinheiro(p.total)}</strong>
+          <span class="recebi-em">Recebi em:
+            <button class="btn-sec" data-recebi="${p.id}" data-forma="Dinheiro">💵 Dinheiro</button>
+            <button class="btn-sec" data-recebi="${p.id}" data-forma="Pix">💠 Pix</button>
+            <button class="btn-sec" data-recebi="${p.id}" data-forma="Cartão">💳 Cartão</button></span></span>
       </div>`).join("") + `<div class="linha-lista"><span><strong>Total a receber</strong></span><strong>${dinheiro(total)}</strong></div>`
     : `<p class="vazio">Ninguém devendo. 🎉</p>`;
 }
 $("listaPrazo").addEventListener("click", async e => {
   const b = e.target.closest("[data-recebi]"); if (!b) return;
+  const forma = b.dataset.forma || "Dinheiro";
+  const { data: ped } = await banco.from("pedidos").select("*").eq("id", b.dataset.recebi).maybeSingle();
+  if (!ped) return;
+  if (!confirm(`Recebeu ${dinheiro(ped.total)} de ${ped.cliente_nome} em ${forma}?`)) return;
   b.disabled = true;
-  const { error } = await banco.from("pedidos").update({ pago: true, pago_em: new Date().toISOString() }).eq("id", b.dataset.recebi);
+  const { error } = await banco.from("pedidos").update({ pago: true, pago_em: new Date().toISOString() }).eq("id", ped.id);
   if (deuErro(error)) { b.disabled = false; return; }
-  aviso("Pagamento recebido ✅"); carregarPrazo();
+  // fiado recebido em dinheiro entra sozinho no caixa aberto
+  let extra = "";
+  if (forma === "Dinheiro") {
+    const { data: cx } = await banco.from("caixas").select("*").order("aberto_em", { ascending: false }).limit(5);
+    const aberto = (cx || []).find(c => !c.fechado_em);
+    if (aberto) {
+      const { error: e2 } = await banco.from("caixa_movimentos").insert({ caixa_id: aberto.id, tipo: "entrada", valor: Number(ped.total),
+        descricao: ("📒 Fiado recebido: " + ped.cliente_nome + " #" + ped.numero).slice(0, 120) });
+      extra = e2 ? " (lance a entrada no caixa à mão)" : " e entrou no caixa 💵";
+    } else extra = " (o caixa está fechado: lance a entrada quando abrir)";
+  }
+  aviso("Fiado recebido ✅" + extra); carregarPrazo();
 });
 
 
@@ -1250,6 +1288,11 @@ let caixaAtual = null, caixaResumo = null;
 const dataHoraCaixa = d => new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const lerValor = id => { const n = parseFloat(String($(id).value).replace(/\./g, "").replace(",", ".")); return isNaN(n) ? null : Math.round(n * 100) / 100; };
 
+// "Recebido" anotado à mão no caixa (venda no balcão). Pix e cartão não entram na gaveta.
+const RECEBIDO = { dinheiro: "💵 Recebido em dinheiro", pix: "💠 Recebido no Pix", debito: "💳 Recebido no cartão de débito", credito: "💳 Recebido no cartão de crédito" };
+const foraDaGaveta = m => m.tipo === "entrada" && [RECEBIDO.pix, "💳 Recebido no cartão"].some(t => String(m.descricao || "").startsWith(t));
+const somaMov = (movs, t) => movs.filter(m => m.tipo === "entrada" && String(m.descricao || "").startsWith(t)).reduce((s, m) => s + Number(m.valor), 0);
+
 function resumoCaixa(c, movs, peds) {
   const vale = peds.filter(p => p.status !== "cancelado");
   const pag = p => String(p.pagamento || "");
@@ -1261,10 +1304,13 @@ function resumoCaixa(c, movs, peds) {
     cartao: grupo(p => pag(p).startsWith("Cartão")),
     prazo: grupo(p => pag(p) === "A prazo"),
     noFinal: grupo(p => pag(p) === "Pagar no final"),
-    entradas: movs.filter(m => m.tipo === "entrada").reduce((s, m) => s + Number(m.valor), 0),
+    entradas: movs.filter(m => m.tipo === "entrada" && !foraDaGaveta(m)).reduce((s, m) => s + Number(m.valor), 0),
+    recDinheiro: somaMov(movs, RECEBIDO.dinheiro), recPix: somaMov(movs, RECEBIDO.pix), recDebito: somaMov(movs, RECEBIDO.debito), recCredito: somaMov(movs, RECEBIDO.credito),
     saidas: movs.filter(m => m.tipo === "saida").reduce((s, m) => s + Number(m.valor), 0),
     total: vale.reduce((s, p) => s + Number(p.total), 0), pedidos: vale.length
   };
+  r.recebido = r.recDinheiro + r.recPix + r.recDebito + r.recCredito;
+  r.total += r.recebido;
   r.naGaveta = Math.round((r.inicial + r.dinheiro.v + r.entradas - r.saidas) * 100) / 100;
   return r;
 }
@@ -1308,74 +1354,137 @@ async function carregarCaixa() {
   ]);
   const r = caixaResumo = resumoCaixa(caixaAtual, movs || [], peds || []);
   const linha = (a, b, cls = "") => `<div class="linha-lista ${cls}"><span>${a}</span><strong>${b}</strong></div>`;
+  const nMov = (movs || []).length;
   box.innerHTML = `
     <div class="caixa-saldo">
       <span>💵 Dinheiro no caixa agora</span>
       <strong>${dinheiro(r.naGaveta)}</strong>
-      <small>Caixa aberto em ${dataHoraCaixa(caixaAtual.aberto_em)}</small>
+      <small>Vendido hoje: ${dinheiro(r.total)} · aberto em ${dataHoraCaixa(caixaAtual.aberto_em)}</small>
     </div>
-    <div class="caixa-grade">
-      <div class="bloco">
-        <h3>Dinheiro na gaveta</h3>
-        ${linha("Troco inicial", dinheiro(r.inicial))}
-        ${linha(`Vendas em dinheiro (${r.dinheiro.n})`, "+ " + dinheiro(r.dinheiro.v))}
-        ${linha("Entradas", "+ " + dinheiro(r.entradas))}
-        ${linha("Saídas", "− " + dinheiro(r.saidas), "saida")}
-        ${linha("= Dinheiro no caixa", dinheiro(r.naGaveta), "total")}
-      </div>
-      <div class="bloco">
-        <h3>Vendas deste caixa (${r.pedidos} pedidos)</h3>
-        ${linha(`💵 Dinheiro (${r.dinheiro.n})`, dinheiro(r.dinheiro.v))}
-        ${linha(`💠 Pix (${r.pix.n})`, dinheiro(r.pix.v))}
-        ${linha(`💳 Cartão (${r.cartao.n})`, dinheiro(r.cartao.v))}
-        ${r.prazo.n ? linha(`📒 A prazo (${r.prazo.n})`, dinheiro(r.prazo.v)) : ""}
-        ${r.noFinal.n ? linha(`⏳ Mesa, ainda sem pagar (${r.noFinal.n})`, dinheiro(r.noFinal.v)) : ""}
-        ${linha("Total vendido", dinheiro(r.total), "total")}
-      </div>
+
+    <div class="cx-acoes">
+      <button class="cx-grande cx-tirar" id="cxAbrirSaida">➖ Retirada</button>
+      <button class="cx-grande cx-colocar" id="cxAbrirEntrada">➕ Receber</button>
     </div>
-    <div class="bloco">
-      <h3>Lançar saída ou entrada de dinheiro</h3>
-      <p class="dica">Saída: compra de pão, pagamento do motoboy, troco tirado... Entrada: dinheiro colocado na gaveta, fiado recebido...</p>
-      <div class="linha-form" style="margin-top:10px">
-        <label style="flex:0 0 150px">Valor (R$)<input class="campo" id="cxValor" inputmode="decimal" placeholder="0,00"></label>
-        <label style="flex:1;min-width:180px">Motivo<input class="campo" id="cxMotivo" maxlength="120" placeholder="Ex.: compra de pão"></label>
-      </div>
+
+    <div class="bloco escondido" id="cxForm">
+      <h3 id="cxFormTitulo">Retirada</h3>
       <div class="linha-form" style="margin-top:8px">
-        <button class="btn-principal curto cx-saida" id="cxSaida">➖ Saída de dinheiro</button>
-        <button class="btn-sec" id="cxEntrada">➕ Entrada de dinheiro</button>
+        <label style="flex:0 0 150px">Valor (R$)<input class="campo" id="cxValor" inputmode="decimal" placeholder="0,00"></label>
+        <label style="flex:1;min-width:180px">Motivo <span class="dica">(opcional)</span><input class="campo" id="cxMotivo" maxlength="120" placeholder="Ex.: compra de pão"></label>
       </div>
-      <div style="margin-top:12px">${(movs || []).length ? (movs || []).map(m => `
-        <div class="linha-lista"><span>${dataHoraCaixa(m.criado_em)} · ${esc(m.descricao || (m.tipo === "saida" ? "Saída" : "Entrada"))}</span>
-          <span style="display:flex;gap:8px;align-items:center"><strong class="${m.tipo === "saida" ? "dif-menos" : "dif-mais"}">${m.tipo === "saida" ? "− " : "+ "}${dinheiro(m.valor)}</strong>
-          <button class="mini del" data-apagar-mov="${m.id}" aria-label="Apagar">🗑</button></span></div>`).join("") : `<p class="vazio">Nenhuma saída ou entrada ainda.</p>`}</div>
-    </div>
-    <div class="bloco">
-      <h3>Fechar o caixa</h3>
-      <p class="dica">No fim do expediente, conte o dinheiro da gaveta e escreva aqui. O painel mostra se sobrou ou faltou.</p>
+      <div class="cx-rapidos">
+        ${["🍞 Compras", "🛵 Motoboy", "🪙 Troco", "🏦 Retirada para o cofre"].map(t => `<button type="button" class="chip-rapido" data-lado="saida" data-motivo="${t}">${t}</button>`).join("")}
+        ${[RECEBIDO.dinheiro, RECEBIDO.pix, RECEBIDO.debito, RECEBIDO.credito, "📒 Fiado recebido"].map(t => `<button type="button" class="chip-rapido" data-lado="entrada" data-motivo="${t}">${t}</button>`).join("")}
+      </div>
+      <p class="dica escondido" id="cxAvisoFora">💡 Pix e cartão ficam anotados no caixa, mas <strong>não mudam o dinheiro da gaveta</strong>.</p>
       <div class="linha-form" style="margin-top:10px">
-        <label style="flex:0 0 220px">Dinheiro contado (R$)<input class="campo" id="cxContado" inputmode="decimal" placeholder="0,00"></label>
+        <button class="btn-principal curto" id="cxConfirmar">Confirmar</button>
+        <button class="btn-sec" id="cxCancelarForm">Cancelar</button>
+      </div>
+    </div>
+
+    <details class="bloco cx-detalhe">
+      <summary>📋 Ver detalhes do caixa</summary>
+      <div class="caixa-grade" style="margin-top:10px">
+        <div>
+          <h3>Dinheiro na gaveta</h3>
+          ${linha("Troco inicial", dinheiro(r.inicial))}
+          ${linha(`Vendas em dinheiro (${r.dinheiro.n})`, "+ " + dinheiro(r.dinheiro.v))}
+          ${linha("Recebido em dinheiro", "+ " + dinheiro(r.entradas))}
+          ${linha("Tirado", "− " + dinheiro(r.saidas), "saida")}
+          ${linha("= Dinheiro no caixa", dinheiro(r.naGaveta), "total")}
+        </div>
+        <div>
+          <h3>Vendas (${r.pedidos} pedidos)</h3>
+          ${linha(`💵 Dinheiro (${r.dinheiro.n})`, dinheiro(r.dinheiro.v))}
+          ${linha(`💠 Pix (${r.pix.n})`, dinheiro(r.pix.v))}
+          ${linha(`💳 Cartão (${r.cartao.n})`, dinheiro(r.cartao.v))}
+          ${r.recDinheiro ? linha("💵 Recebido no balcão (dinheiro)", dinheiro(r.recDinheiro)) : ""}
+          ${r.recPix ? linha("💠 Recebido no balcão (Pix)", dinheiro(r.recPix)) : ""}
+          ${r.recDebito ? linha("💳 Recebido no balcão (débito)", dinheiro(r.recDebito)) : ""}
+          ${r.recCredito ? linha("💳 Recebido no balcão (crédito)", dinheiro(r.recCredito)) : ""}
+          ${r.prazo.n ? linha(`📒 A prazo (${r.prazo.n})`, dinheiro(r.prazo.v)) : ""}
+          ${r.noFinal.n ? linha(`⏳ Mesa, ainda sem pagar (${r.noFinal.n})`, dinheiro(r.noFinal.v)) : ""}
+          ${linha("Total vendido", dinheiro(r.total), "total")}
+        </div>
+      </div>
+      <h3 style="margin-top:12px">Dinheiro tirado e recebido (${nMov})</h3>
+      ${nMov ? (movs || []).map(m => `
+        <div class="linha-lista"><span>${dataHoraCaixa(m.criado_em)} · ${esc(m.descricao || (m.tipo === "saida" ? "Tirado" : "Recebido"))}</span>
+          <span style="display:flex;gap:8px;align-items:center"><strong class="${m.tipo === "saida" ? "dif-menos" : foraDaGaveta(m) ? "" : "dif-mais"}">${m.tipo === "saida" ? "− " : "+ "}${dinheiro(m.valor)}${foraDaGaveta(m) ? ' <small class="dica">(fora da gaveta)</small>' : ""}</strong>
+          <button class="mini del" data-apagar-mov="${m.id}" aria-label="Apagar">🗑</button></span></div>`).join("") : `<p class="vazio">Nada ainda.</p>`}
+    </details>
+
+    <button class="cx-grande cx-fechar" id="cxAbrirFechar">🔒 Fechar o caixa</button>
+    <div class="bloco escondido" id="cxFechamento">
+      <h3>Fechar o caixa</h3>
+      <p class="dica">Se quiser, conte o dinheiro da gaveta e escreva o total. Pode deixar em branco.</p>
+      <div class="linha-form" style="margin-top:10px">
+        <label style="flex:0 0 220px">Dinheiro contado (R$) <span class="dica">(opcional)</span><input class="campo" id="cxContado" inputmode="decimal" placeholder="0,00"></label>
         <button class="btn-principal curto" id="cxFechar" style="align-self:flex-end">Fechar caixa</button>
       </div>
       <p id="cxDiferenca" style="margin-top:8px;font-weight:800"></p>
-    </div>${htmlHistorico}`;
+      <details class="cx-notas">
+        <summary>🧮 Contar as notas (o painel soma para você)</summary>
+        <div class="cx-notas-grade">
+          ${[200, 100, 50, 20, 10, 5, 2].map(n => `<label>Notas de R$ ${n}<input class="campo" data-nota="${n}" inputmode="numeric" placeholder="0"></label>`).join("")}
+          <label>Moedas (total em R$)<input class="campo" id="cxMoedas" inputmode="decimal" placeholder="0,00"></label>
+        </div>
+        <p class="dica" id="cxSomaNotas"></p>
+      </details>
+    </div>
+    ${htmlHistorico ? htmlHistorico.replace('<div class="bloco"><h3>Caixas fechados</h3>', '<details class="bloco cx-detalhe"><summary>🗂️ Caixas anteriores</summary>').replace(/<\/div>$/, "</details>") : ""}`;
+
+  // tirar / colocar dinheiro: abre um formulário pequeno
+  let tipoForm = "saida";
+  const abrirForm = t => {
+    tipoForm = t;
+    $("cxForm").classList.remove("escondido");
+    $("cxFormTitulo").textContent = t === "saida" ? "➖ Retirada" : "➕ Receber";
+    $("cxConfirmar").className = "btn-principal curto" + (t === "saida" ? " cx-saida" : "");
+    $("cxValor").value = ""; $("cxMotivo").value = "";
+    $("cxMotivo").placeholder = t === "saida" ? "Ex.: compra de pão" : "Ex.: lanche no balcão";
+    box.querySelectorAll("[data-motivo]").forEach(x => { x.classList.remove("marcado"); x.classList.toggle("escondido", x.dataset.lado !== t); });
+    $("cxAvisoFora").classList.add("escondido");
+    $("cxValor").focus();
+  };
+  $("cxAbrirSaida").onclick = () => abrirForm("saida");
+  $("cxAbrirEntrada").onclick = () => abrirForm("entrada");
+  $("cxCancelarForm").onclick = () => $("cxForm").classList.add("escondido");
+  $("cxAbrirFechar").onclick = () => { $("cxFechamento").classList.toggle("escondido"); $("cxContado").focus(); };
 
   const lancar = tipo => async () => {
     const v = lerValor("cxValor");
     if (!v || v <= 0) return aviso("Escreva o valor.", true);
     const motivo = $("cxMotivo").value.trim();
-    if (tipo === "saida" && !motivo) return aviso("Escreva o motivo da saída.", true);
     const { error } = await banco.from("caixa_movimentos").insert({ caixa_id: caixaAtual.id, tipo, valor: v, descricao: motivo });
     if (deuErro(error)) return;
-    aviso(tipo === "saida" ? "Saída lançada" : "Entrada lançada"); carregarCaixa();
+    aviso(tipo === "saida" ? "Retirada anotada ✅" : "Recebido anotado ✅"); carregarCaixa();
   };
-  $("cxSaida").onclick = lancar("saida");
-  $("cxEntrada").onclick = lancar("entrada");
+  box.querySelectorAll("[data-motivo]").forEach(c => c.onclick = () => {
+    $("cxMotivo").value = c.dataset.motivo;
+    box.querySelectorAll("[data-motivo]").forEach(x => x.classList.toggle("marcado", x === c));
+    $("cxAvisoFora").classList.toggle("escondido", !foraDaGaveta({ tipo: "entrada", descricao: c.dataset.motivo }));
+    $("cxValor").focus();
+  });
+  $("cxConfirmar").onclick = () => lancar(tipoForm)();
   box.querySelectorAll("[data-apagar-mov]").forEach(b => b.onclick = async () => {
     if (!confirm("Apagar este lançamento?")) return;
     const { error } = await banco.from("caixa_movimentos").delete().eq("id", b.dataset.apagarMov);
     if (deuErro(error)) return;
     carregarCaixa();
   });
+  const somarNotas = () => {
+    let s = 0;
+    box.querySelectorAll("[data-nota]").forEach(i => { s += (parseInt(i.value, 10) || 0) * Number(i.dataset.nota); });
+    s += lerValor("cxMoedas") || 0;
+    s = Math.round(s * 100) / 100;
+    $("cxSomaNotas").textContent = "Total contado: " + dinheiro(s);
+    $("cxContado").value = s.toFixed(2).replace(".", ",");
+    $("cxContado").oninput();
+  };
+  box.querySelectorAll("[data-nota], #cxMoedas").forEach(i => i.oninput = somarNotas);
   $("cxContado").oninput = () => {
     const v = lerValor("cxContado"), el = $("cxDiferenca");
     if (v == null) { el.textContent = ""; return; }
@@ -1385,7 +1494,6 @@ async function carregarCaixa() {
   };
   $("cxFechar").onclick = async () => {
     const v = lerValor("cxContado");
-    if (v == null) return aviso("Escreva quanto dinheiro foi contado.", true);
     if (!confirm("Fechar o caixa agora?")) return;
     const { error } = await banco.from("caixas").update({ fechado_em: new Date().toISOString(), valor_contado: v, resumo: r }).eq("id", caixaAtual.id);
     if (deuErro(error)) return;
@@ -1559,3 +1667,16 @@ $("listaContas").addEventListener("click", async e => {
   aviso(`Conta da Mesa ${m} fechada ✅`);
   carregarContas(); carregarPedidos();
 });
+
+
+/* ---------- Menu simples: abas do dia a dia + "☰ Mais" ---------- */
+(() => {
+  const extra = $("menuExtra"), botao = $("menuMais");
+  const abrir = on => { extra.classList.toggle("escondido", !on); botao.classList.toggle("ativa", on); guardar("mota_menu_mais", on); };
+  abrir(!!ler("mota_menu_mais", false));
+  botao.onclick = () => abrir(extra.classList.contains("escondido"));
+  // avisa no "Mais" quando o estoque está acabando
+  const marcar = () => $("nMais").classList.toggle("escondido", $("nEstoque").classList.contains("escondido") && $("nBaixo").classList.contains("escondido"));
+  ["nEstoque", "nBaixo"].forEach(id => new MutationObserver(marcar).observe($(id), { attributes: true, attributeFilter: ["class"] }));
+  marcar();
+})();

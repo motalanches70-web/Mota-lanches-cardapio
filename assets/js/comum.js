@@ -103,7 +103,7 @@ async function carregarDados() {
       frase: c.frase || C.SLOGAN, endereco: c.endereco || "", horario: c.horario || "", horarios: c.horarios || null, instagram: c.instagram || "",
       desconto_pix: Number(c.desconto_pix || 0), aberta: c.aberta !== false,
       taxa_modo: c.taxa_modo || "unica", taxa_unica: Number(c.taxa_unica || 0),
-      entrega_gratis_ate: c.entrega_gratis_ate || null
+      entrega_gratis_ate: c.entrega_gratis_ate || null, entrega_gratis_todo_dia: !!c.entrega_gratis_todo_dia
     },
     categorias,
     adicionais: (adds.data || []).map(a => ({ id: a.id, nome: a.nome, preco: Number(a.preco) })),
@@ -213,11 +213,16 @@ document.addEventListener("click", async e => {
 
 /* ---------- Entrega grátis (promoção com hora para acabar) ---------- */
 function entregaGratisAgora(cfg) {
-  const ate = cfg && cfg.entrega_gratis_ate ? Date.parse(cfg.entrega_gratis_ate) : 0;
-  return ate > Date.now();
+  if (!cfg) return false;
+  const ate = cfg.entrega_gratis_ate ? Date.parse(cfg.entrega_gratis_ate) : 0;
+  if (ate > Date.now()) return true;
+  // todo dia: grátis das 6h até a meia-noite (de madrugada volta a taxa normal)
+  return !!cfg.entrega_gratis_todo_dia && agoraBrasilia().min >= 6 * 60;
 }
 // "meia-noite", "23h30"...
 function horaGratis(cfg) {
+  const ate = cfg.entrega_gratis_ate ? Date.parse(cfg.entrega_gratis_ate) : 0;
+  if (cfg.entrega_gratis_todo_dia && !(ate > Date.now())) return "meia-noite";
   const d = new Date(Date.parse(cfg.entrega_gratis_ate));
   const t = d.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
   if (t === "00:00") return "meia-noite";

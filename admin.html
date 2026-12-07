@@ -8,9 +8,9 @@
 <meta name="theme-color" content="#0f0f0f">
 <link rel="icon" href="assets/img/icone.png">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/variables.css?v=20261205a">
-<link rel="stylesheet" href="assets/css/style.css?v=20261205a">
-<link rel="stylesheet" href="assets/css/admin.css?v=20261205a">
+<link rel="stylesheet" href="assets/css/variables.css?v=20261207l">
+<link rel="stylesheet" href="assets/css/style.css?v=20261207l">
+<link rel="stylesheet" href="assets/css/admin.css?v=20261207l">
 </head>
 <body class="claro">
 <header class="topo" style="padding:14px 18px">
@@ -57,14 +57,16 @@
   </div>
   <nav class="menu-adm" id="menu">
     <button data-sec="pedidos" class="ativa">📋 Pedidos<span class="n escondido" id="nNovos"></span></button>
-    <button data-sec="mesa">🍽️ Mesa</button>
     <button data-sec="caixa">💵 Caixa</button>
-    <button data-sec="relatorios">📊 Relatórios</button>
-    <button data-sec="cardapio">🍔 Cardápio<span class="n escondido" id="nBaixo"></span></button>
-    <button data-sec="estoque">📦 Estoque<span class="n escondido" id="nEstoque"></span></button>
-    <button data-sec="promocoes">🏷️ Promoções</button>
-    <button data-sec="combos">🧰 Combos</button>
-    <button data-sec="config">⚙️ Configurações</button>
+    <button type="button" class="menu-mais" id="menuMais">☰ Mais<span class="n escondido" id="nMais">!</span></button>
+    <div class="menu-extra escondido" id="menuExtra">
+      <button data-sec="cardapio">🍔 Cardápio<span class="n escondido" id="nBaixo"></span></button>
+      <button data-sec="estoque">📦 Estoque<span class="n escondido" id="nEstoque"></span></button>
+      <button data-sec="relatorios">📊 Relatórios</button>
+      <button data-sec="promocoes">🏷️ Promoções</button>
+      <button data-sec="combos">🧰 Combos</button>
+      <button data-sec="config">⚙️ Configurações</button>
+    </div>
   </nav>
 
   <!-- PEDIDOS -->
@@ -103,7 +105,7 @@
     </div>
     <div class="bloco" id="blocoPrazo">
       <h3>📒 A prazo (fiado) em aberto</h3>
-      <p class="dica">Pedidos da mesa vendidos a prazo que ainda não foram pagos. Quando o cliente pagar, toque em <strong>"Recebi"</strong>.</p>
+      <p class="dica">Pedidos da mesa vendidos a prazo que ainda não foram pagos. Quando o cliente pagar, toque em como ele pagou. Se for em dinheiro, já entra sozinho no caixa aberto.</p>
       <div id="listaPrazo"></div>
     </div>
     <div id="relResultado"></div>
@@ -246,14 +248,17 @@
   <section class="sec escondido" id="sec-promocoes">
     <div class="bloco">
       <h3>🛵 Entrega grátis</h3>
+      <label class="chave gratis-chave"><input type="checkbox" id="gratisTodoDia"><span>Entrega grátis todo dia</span></label>
       <p class="dica" id="gratisStatus"></p>
-      <div class="linha-form">
-        <button class="btn-principal curto" id="gratisMeiaNoite">Ligar até meia-noite de hoje</button>
-        <span>ou até</span>
-        <input class="campo" id="gratisHora" type="time" value="23:00" style="max-width:130px;flex:0 0 auto">
-        <button class="btn-sec" id="gratisLigar">Ligar</button>
-        <button class="btn-sec" id="gratisDesligar">Desligar</button>
-      </div>
+      <details class="gratis-outro">
+        <summary>Só hoje, até outro horário</summary>
+        <div class="linha-form" style="margin-top:8px">
+          <button class="btn-sec" id="gratisMeiaNoite">Até meia-noite</button>
+          <input class="campo" id="gratisHora" type="time" value="23:00" style="max-width:130px;flex:0 0 auto">
+          <button class="btn-sec" id="gratisLigar">Ligar</button>
+          <button class="btn-sec" id="gratisDesligar">Desligar</button>
+        </div>
+      </details>
     </div>
     <div class="bloco">
       <h3>💚 Desconto no Pix</h3>
@@ -366,9 +371,9 @@
 
 <div class="toast escondido" id="toast"></div>
 
-<script src="assets/js/config.js?v=20261205a"></script>
+<script src="assets/js/config.js?v=20261207l"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/comum.js?v=20261205a"></script>
-<script src="assets/js/admin.js?v=20261205a"></script>
+<script src="assets/js/comum.js?v=20261207l"></script>
+<script src="assets/js/admin.js?v=20261207l"></script>
 </body>
 </html>
