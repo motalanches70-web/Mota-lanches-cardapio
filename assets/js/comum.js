@@ -234,9 +234,14 @@ function horaGratis(cfg) {
 function vigiarContaMesa() {
   const checar = async () => {
     const m = ler("mota_mesa", null);
-    if (!m || !m.pediu || !banco) return;            // só depois que este celular fez pedido
+    if (!m || !banco) return;
+    // este celular já pediu nesta mesa? (também vale para pedidos feitos antes desta versão)
+    const inicio = (m.ate || 0) - 6 * 3600000;
+    const pediu = m.pediu || ler("mota_meus_pedidos", []).some(p => Date.parse(p.data) >= inicio);
     const { data, error } = await banco.rpc("conta_mesa", { p_mesa: m.n, p_token: m.t });
-    if (error || !data || Number(data.pedidos) > 0) return;   // ainda tem conta aberta
+    if (error || !data) return;
+    if (Number(data.pedidos) > 0) { if (!m.pediu) { m.pediu = true; guardar("mota_mesa", m); } return; }   // conta ainda aberta
+    if (!pediu) return;                              // só abriu o cardápio, ainda não pediu
     guardar("mota_mesa", null);
     const fx = document.getElementById("faixaMesa"); if (fx) fx.classList.add("escondido");
     const d = document.createElement("div"); d.className = "conta-fechada";
