@@ -1296,7 +1296,8 @@ async function receberPrazo(e) {
   const forma = b.dataset.forma || "Dinheiro";
   const { data: ped } = await banco.from("pedidos").select("*").eq("id", b.dataset.recebi).maybeSingle();
   if (!ped) return;
-  if (!confirm(`Recebeu ${dinheiro(ped.total)} de ${ped.cliente_nome} em ${forma}?`)) return;
+  if (forma === "Dinheiro") { if (!(await janelaTroco(`A prazo de ${ped.cliente_nome}`, Number(ped.total)))) return; }
+  else if (!confirm(`Recebeu ${dinheiro(ped.total)} de ${ped.cliente_nome} em ${forma}?`)) return;
   b.disabled = true;
   const { error } = await banco.from("pedidos").update({ pago: true, pago_em: new Date().toISOString() }).eq("id", ped.id);
   if (deuErro(error)) { b.disabled = false; return; }
@@ -1450,7 +1451,7 @@ async function carregarCaixa() {
 
     <div class="cx-acoes">
       <button class="cx-grande cx-tirar" id="cxAbrirSaida">➖ Retirada</button>
-      <button class="cx-grande cx-colocar" id="cxAbrirEntrada">➕ Receber</button>
+      <button class="cx-grande cx-colocar" id="cxAbrirEntrada">➕ Colocar troco</button>
     </div>
 
     <div class="bloco escondido" id="cxForm">
@@ -1461,7 +1462,6 @@ async function carregarCaixa() {
       </div>
       <div class="cx-rapidos">
         ${["🍞 Compras", "🛵 Motoboy", "🪙 Troco", "🏦 Retirada para o cofre"].map(t => `<button type="button" class="chip-rapido" data-lado="saida" data-motivo="${t}">${t}</button>`).join("")}
-        ${[RECEBIDO.dinheiro, RECEBIDO.pix, RECEBIDO.debito, RECEBIDO.credito, "📒 A prazo recebido"].map(t => `<button type="button" class="chip-rapido" data-lado="entrada" data-motivo="${t}">${t}</button>`).join("")}
       </div>
       <p class="dica escondido" id="cxAvisoFora">💡 Pix e cartão ficam anotados no caixa, mas <strong>não mudam o dinheiro da gaveta</strong>.</p>
       <div class="linha-form" style="margin-top:10px">
@@ -1477,7 +1477,7 @@ async function carregarCaixa() {
           <h3>Dinheiro na gaveta</h3>
           ${linha("Troco inicial", dinheiro(r.inicial))}
           ${linha(`Vendas em dinheiro (${r.dinheiro.n})`, "+ " + dinheiro(r.dinheiro.v))}
-          ${linha("Recebido em dinheiro", "+ " + dinheiro(r.entradas - r.prazoRec))}
+          ${linha("Troco colocado", "+ " + dinheiro(r.entradas - r.prazoRec))}
           ${linha("A prazo recebido", "+ " + dinheiro(r.prazoRec))}
           ${linha("Tirado", "− " + dinheiro(r.saidas), "saida")}
           ${linha("= Dinheiro no caixa", dinheiro(r.naGaveta), "total")}
@@ -1529,10 +1529,10 @@ async function carregarCaixa() {
   const abrirForm = t => {
     tipoForm = t;
     $("cxForm").classList.remove("escondido");
-    $("cxFormTitulo").textContent = t === "saida" ? "➖ Retirada" : "➕ Receber";
+    $("cxFormTitulo").textContent = t === "saida" ? "➖ Retirada" : "➕ Colocar troco na gaveta";
     $("cxConfirmar").className = "btn-principal curto" + (t === "saida" ? " cx-saida" : "");
     $("cxValor").value = ""; $("cxMotivo").value = "";
-    $("cxMotivo").placeholder = t === "saida" ? "Ex.: compra de pão" : "Ex.: lanche no balcão";
+    $("cxMotivo").placeholder = t === "saida" ? "Ex.: compra de pão" : "Ex.: moedas do banco";
     box.querySelectorAll("[data-motivo]").forEach(x => { x.classList.remove("marcado"); x.classList.toggle("escondido", x.dataset.lado !== t); });
     $("cxAvisoFora").classList.add("escondido");
     $("cxValor").focus();
@@ -1542,20 +1542,14 @@ async function carregarCaixa() {
   $("cxCancelarForm").onclick = () => $("cxForm").classList.add("escondido");
   $("cxAbrirFechar").onclick = () => { $("cxFechamento").classList.toggle("escondido"); $("cxContado").focus(); };
 
-  const p_nome = p => p.tipo === "mesa" ? "a conta da " + nomeMesa(p.mesa) : "o pedido #" + p.numero;
   const lancar = tipo => async () => {
     const v = lerValor("cxValor");
     if (!v || v <= 0) return aviso("Escreva o valor.", true);
     const motivo = $("cxMotivo").value.trim();
-    // evita lançar duas vezes: pedido/conta de mesa com o mesmo valor já entra no caixa sozinho
-    if (tipo === "entrada") {
-      const ja = peds.find(p => p.status !== "cancelado" && !["A prazo", "Pagar no final"].includes(String(p.pagamento))
-        && Math.abs(Number(p.total) - v) < 0.01 && Date.now() - Date.parse(p.pago_em || p.criado_em) < 3 * 3600000);
-      if (ja && !confirm(`Atenção: ${p_nome(ja)} de ${dinheiro(v)} (${ja.pagamento}) já entrou no caixa sozinho.\n\nSe for o mesmo dinheiro, toque em Cancelar.\nSe for outra venda, toque em OK.`)) return;
-    }
-    const { error } = await banco.from("caixa_movimentos").insert({ caixa_id: caixaAtual.id, tipo, valor: v, descricao: motivo });
+    const desc = tipo === "entrada" ? ("🪙 Troco" + (motivo ? " · " + motivo : "")).slice(0, 120) : motivo;
+    const { error } = await banco.from("caixa_movimentos").insert({ caixa_id: caixaAtual.id, tipo, valor: v, descricao: desc });
     if (deuErro(error)) return;
-    aviso(tipo === "saida" ? "Retirada anotada ✅" : "Recebido anotado ✅"); carregarCaixa();
+    aviso(tipo === "saida" ? "Retirada anotada ✅" : "Troco colocado ✅"); carregarCaixa();
   };
   box.querySelectorAll("[data-motivo]").forEach(c => c.onclick = () => {
     $("cxMotivo").value = c.dataset.motivo;
@@ -1753,7 +1747,8 @@ $("listaContas").addEventListener("click", async e => {
     if (!nome) return;
     mudar = { pagamento: "A prazo", cliente_nome: nome };
   } else {
-    if (!confirm(`Fechar a conta de ${nomeMesa(m)} (${dinheiro(total)}) pago em ${forma}?`)) return;
+    if (forma === "Dinheiro") { if (!(await janelaTroco(`Conta de ${nomeMesa(m)}`, total))) return; }
+    else if (!confirm(`Fechar a conta de ${nomeMesa(m)} (${dinheiro(total)}) pago em ${forma}?`)) return;
     mudar = { pagamento: forma, pago: true, pago_em: new Date().toISOString() };
   }
   b.disabled = true;
@@ -1777,3 +1772,43 @@ $("listaContas").addEventListener("click", async e => {
   ["nEstoque", "nBaixo"].forEach(id => new MutationObserver(marcar).observe($(id), { attributes: true, attributeFilter: ["class"] }));
   marcar();
 })();
+
+
+/* ---------- Troco: digita quanto o cliente deu e o painel calcula o troco ---------- */
+function janelaTroco(titulo, total) {
+  return new Promise(resolve => {
+    const notas = [...new Set([total, ...[5, 10, 20, 50, 100, 200].map(n => Math.ceil(total / n) * n)])]
+      .filter(v => v >= total).sort((a, b) => a - b).slice(0, 5);
+    const d = document.createElement("div");
+    d.className = "fundo";
+    d.innerHTML = `<div class="janela troco-janela">
+      <div class="janela-topo"><h2>💵 ${esc(titulo)}</h2><button class="fechar" data-x aria-label="Fechar">×</button></div>
+      <div class="troco-total"><span>Total</span><strong>${dinheiro(total)}</strong></div>
+      <label for="trocoDeu">O cliente deu (R$)</label>
+      <input class="campo troco-deu" id="trocoDeu" inputmode="decimal" placeholder="Ex.: 50,00" autocomplete="off">
+      <div class="troco-notas">${notas.map(v => `<button type="button" class="chip-cat" data-v="${v}">${v === total ? "Valor certo" : dinheiro(v)}</button>`).join("")}</div>
+      <div class="troco-res" id="trocoRes">Digite quanto o cliente deu</div>
+      <div class="linha-form" style="margin-top:12px">
+        <button class="btn-principal" data-ok type="button">✅ Confirmar</button>
+        <button class="btn-sec" data-x type="button">Cancelar</button>
+      </div></div>`;
+    document.body.appendChild(d);
+    const inp = d.querySelector("#trocoDeu"), res = d.querySelector("#trocoRes"), ok = d.querySelector("[data-ok]");
+    const calc = () => {
+      const txt = inp.value.trim(), n = parseFloat(txt.includes(",") ? txt.replace(/\./g, "").replace(",", ".") : txt);
+      const deu = txt && !isNaN(n) ? Math.round(n * 100) / 100 : null;
+      if (deu == null) { res.className = "troco-res"; res.textContent = "Digite quanto o cliente deu"; ok.disabled = false; return; }
+      const t = Math.round((deu - total) * 100) / 100;
+      if (t < 0) { res.className = "troco-res falta"; res.innerHTML = `Falta <strong>${dinheiro(-t)}</strong>`; ok.disabled = true; }
+      else { res.className = "troco-res ok"; res.innerHTML = t ? `Troco: <strong>${dinheiro(t)}</strong>` : `<strong>Sem troco</strong> 👍`; ok.disabled = false; }
+    };
+    const fim = r => { d.remove(); resolve(r); };
+    inp.addEventListener("input", calc);
+    inp.addEventListener("keydown", e => { if (e.key === "Enter" && !ok.disabled) fim(true); });
+    d.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { inp.value = Number(b.dataset.v).toFixed(2).replace(".", ","); calc(); });
+    d.querySelectorAll("[data-x]").forEach(b => b.onclick = () => fim(false));
+    d.addEventListener("click", e => { if (e.target === d) fim(false); });
+    ok.onclick = () => fim(true);
+    setTimeout(() => inp.focus(), 50);
+  });
+}
