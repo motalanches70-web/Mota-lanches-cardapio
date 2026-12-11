@@ -1296,7 +1296,8 @@ async function receberPrazo(e) {
   const forma = b.dataset.forma || "Dinheiro";
   const { data: ped } = await banco.from("pedidos").select("*").eq("id", b.dataset.recebi).maybeSingle();
   if (!ped) return;
-  if (forma === "Dinheiro") { if (!(await janelaTroco(`A prazo de ${ped.cliente_nome}`, Number(ped.total)))) return; }
+  let trocoInfo = null;
+  if (forma === "Dinheiro") { trocoInfo = await janelaTroco(`A prazo de ${ped.cliente_nome}`, Number(ped.total)); if (!trocoInfo) return; }
   else if (!confirm(`Recebeu ${dinheiro(ped.total)} de ${ped.cliente_nome} em ${forma}?`)) return;
   b.disabled = true;
   const { error } = await banco.from("pedidos").update({ pago: true, pago_em: new Date().toISOString() }).eq("id", ped.id);
@@ -1312,6 +1313,7 @@ async function receberPrazo(e) {
       extra = e2 ? " (lance a entrada no caixa à mão)" : " e entrou no caixa 💵";
     } else extra = " (o caixa está fechado: lance a entrada quando abrir)";
   }
+  await lancarTroco(trocoInfo, ped.cliente_nome);
   aviso("A prazo recebido ✅" + extra); carregarPrazo();
   if (secaoAtual === "caixa") carregarCaixa();
 }
@@ -1380,6 +1382,8 @@ function resumoCaixa(c, movs, peds) {
     prazo: grupo(p => pag(p) === "A prazo"),
     noFinal: grupo(p => pag(p) === "Pagar no final"),
     entradas: movs.filter(m => m.tipo === "entrada" && !foraDaGaveta(m)).reduce((s, m) => s + Number(m.valor), 0),
+    pagoAMais: movs.filter(m => m.tipo === "entrada" && String(m.descricao || "").startsWith("💵 Cliente pagou com")).reduce((s, m) => s + Number(m.valor), 0),
+    trocoDev: movs.filter(m => m.tipo === "saida" && String(m.descricao || "").startsWith("🪙 Troco devolvido")).reduce((s, m) => s + Number(m.valor), 0),
     recDinheiro: somaMov(movs, RECEBIDO.dinheiro), recPix: somaMov(movs, RECEBIDO.pix), recDebito: somaMov(movs, RECEBIDO.debito), recCredito: somaMov(movs, RECEBIDO.credito),
     saidas: movs.filter(m => m.tipo === "saida").reduce((s, m) => s + Number(m.valor), 0),
     total: vale.reduce((s, p) => s + Number(p.total), 0), pedidos: vale.length
@@ -1451,7 +1455,7 @@ async function carregarCaixa() {
 
     <div class="cx-acoes">
       <button class="cx-grande cx-tirar" id="cxAbrirSaida">➖ Retirada</button>
-      <button class="cx-grande cx-colocar" id="cxAbrirEntrada">➕ Colocar troco</button>
+      <button class="cx-grande cx-colocar" id="cxAbrirEntrada">➕ Entrada</button>
     </div>
 
     <div class="bloco escondido" id="cxForm">
@@ -1462,6 +1466,7 @@ async function carregarCaixa() {
       </div>
       <div class="cx-rapidos">
         ${["🍞 Compras", "🛵 Motoboy", "🪙 Troco", "🏦 Retirada para o cofre"].map(t => `<button type="button" class="chip-rapido" data-lado="saida" data-motivo="${t}">${t}</button>`).join("")}
+        ${["🪙 Troco", RECEBIDO.dinheiro, RECEBIDO.pix, RECEBIDO.debito, RECEBIDO.credito].map(t => `<button type="button" class="chip-rapido" data-lado="entrada" data-motivo="${t}">${t}</button>`).join("")}
       </div>
       <p class="dica escondido" id="cxAvisoFora">💡 Pix e cartão ficam anotados no caixa, mas <strong>não mudam o dinheiro da gaveta</strong>.</p>
       <div class="linha-form" style="margin-top:10px">
@@ -1477,9 +1482,12 @@ async function carregarCaixa() {
           <h3>Dinheiro na gaveta</h3>
           ${linha("Troco inicial", dinheiro(r.inicial))}
           ${linha(`Vendas em dinheiro (${r.dinheiro.n})`, "+ " + dinheiro(r.dinheiro.v))}
-          ${linha("Troco colocado", "+ " + dinheiro(r.entradas - r.prazoRec))}
+          ${linha("Troco colocado", "+ " + dinheiro(r.entradas - r.prazoRec - r.pagoAMais - r.recDinheiro))}
+          ${r.recDinheiro ? linha("Recebido no balcão", "+ " + dinheiro(r.recDinheiro)) : ""}
+          ${r.pagoAMais ? linha("Pago a mais pelos clientes", "+ " + dinheiro(r.pagoAMais)) : ""}
           ${linha("A prazo recebido", "+ " + dinheiro(r.prazoRec))}
-          ${linha("Tirado", "− " + dinheiro(r.saidas), "saida")}
+          ${r.trocoDev ? linha("Troco devolvido", "− " + dinheiro(r.trocoDev), "saida") : ""}
+          ${linha("Tirado", "− " + dinheiro(r.saidas - r.trocoDev), "saida")}
           ${linha("= Dinheiro no caixa", dinheiro(r.naGaveta), "total")}
         </div>
         <div>
@@ -1529,10 +1537,10 @@ async function carregarCaixa() {
   const abrirForm = t => {
     tipoForm = t;
     $("cxForm").classList.remove("escondido");
-    $("cxFormTitulo").textContent = t === "saida" ? "➖ Retirada" : "➕ Colocar troco na gaveta";
+    $("cxFormTitulo").textContent = t === "saida" ? "➖ Retirada" : "➕ Entrada";
     $("cxConfirmar").className = "btn-principal curto" + (t === "saida" ? " cx-saida" : "");
     $("cxValor").value = ""; $("cxMotivo").value = "";
-    $("cxMotivo").placeholder = t === "saida" ? "Ex.: compra de pão" : "Ex.: moedas do banco";
+    $("cxMotivo").placeholder = t === "saida" ? "Ex.: compra de pão" : "Ex.: troco do banco";
     box.querySelectorAll("[data-motivo]").forEach(x => { x.classList.remove("marcado"); x.classList.toggle("escondido", x.dataset.lado !== t); });
     $("cxAvisoFora").classList.add("escondido");
     $("cxValor").focus();
@@ -1546,10 +1554,16 @@ async function carregarCaixa() {
     const v = lerValor("cxValor");
     if (!v || v <= 0) return aviso("Escreva o valor.", true);
     const motivo = $("cxMotivo").value.trim();
-    const desc = tipo === "entrada" ? ("🪙 Troco" + (motivo ? " · " + motivo : "")).slice(0, 120) : motivo;
+    const desc = tipo === "entrada" && !motivo ? "🪙 Troco" : motivo;
+    // venda lançada à mão: avisa se um pedido com o mesmo valor já entrou sozinho (para não somar duas vezes)
+    if (tipo === "entrada" && Object.values(RECEBIDO).some(t => desc.startsWith(t))) {
+      const ja = peds.find(p => p.status !== "cancelado" && !["A prazo", "Pagar no final"].includes(String(p.pagamento))
+        && Math.abs(Number(p.total) - v) < 0.01 && Date.now() - Date.parse(p.pago_em || p.criado_em) < 3 * 3600000);
+      if (ja && !confirm(`Atenção: ${ja.tipo === "mesa" ? "a conta da " + nomeMesa(ja.mesa) : "o pedido #" + ja.numero} de ${dinheiro(v)} já entrou no caixa sozinho.\n\nSe for o mesmo dinheiro, toque em Cancelar.\nSe for outra venda, toque em OK.`)) return;
+    }
     const { error } = await banco.from("caixa_movimentos").insert({ caixa_id: caixaAtual.id, tipo, valor: v, descricao: desc });
     if (deuErro(error)) return;
-    aviso(tipo === "saida" ? "Retirada anotada ✅" : "Troco colocado ✅"); carregarCaixa();
+    aviso(tipo === "saida" ? "Retirada anotada ✅" : "Entrada anotada ✅"); carregarCaixa();
   };
   box.querySelectorAll("[data-motivo]").forEach(c => c.onclick = () => {
     $("cxMotivo").value = c.dataset.motivo;
@@ -1594,17 +1608,20 @@ async function carregarCaixa() {
    RELATÓRIO EM PDF (botão "📄 Salvar em PDF" ao lado do CSV)
    ========================================================= */
 (function () {
-  const btn = document.createElement("button");
-  btn.className = "btn-sec"; btn.id = "relPdf"; btn.type = "button";
-  btn.textContent = "📄 Salvar em PDF";
-  $("relCsv").insertAdjacentElement("afterend", btn);
+  const btnImp = document.createElement("button");
+  btnImp.className = "btn-sec"; btnImp.id = "relPdf"; btnImp.type = "button";
+  btnImp.textContent = "🖨️ Imprimir relatório";
+  const btnBaixar = document.createElement("button");
+  btnBaixar.className = "btn-sec"; btnBaixar.id = "relBaixar"; btnBaixar.type = "button";
+  btnBaixar.textContent = "⬇️ Baixar PDF";
+  $("relCsv").insertAdjacentElement("afterend", btnBaixar);
+  $("relCsv").insertAdjacentElement("afterend", btnImp);
   $("relCsv").style.display = "none";
 
-  btn.onclick = async () => {
-    btn.disabled = true;
-    try {
-      const lista = await buscarPeriodo(); if (!lista) return;
-      if (!lista.length) return aviso("Nenhum pedido no período.", true);
+  // junta os números do período (usado para imprimir e para baixar)
+  async function montar() {
+      const lista = await buscarPeriodo(); if (!lista) return null;
+      if (!lista.length) { aviso("Nenhum pedido no período.", true); return null; }
       const [de, ate] = periodo();
       const fmt = d => d.toLocaleDateString("pt-BR");
       const fim = new Date(+ate - 1);
@@ -1674,22 +1691,126 @@ async function carregarCaixa() {
         </table>
       </body></html>`;
 
+      return { html, nomeArq, titPer, lista, validos, cancel, fat, porPag, porTipo, porDia, top, soma, tipoTxt, stTxt };
+  }
+
+  btnImp.onclick = async () => {
+    btnImp.disabled = true;
+    try {
+      const r = await montar(); if (!r) return;
       let q = $("quadroRelatorio");
       if (q) q.remove();
       q = document.createElement("iframe");
       q.id = "quadroRelatorio";
       q.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
       document.body.appendChild(q);
-      q.contentDocument.open(); q.contentDocument.write(html); q.contentDocument.close();
+      q.contentDocument.open(); q.contentDocument.write(r.html); q.contentDocument.close();
       setTimeout(() => {
         try { q.contentWindow.focus(); q.contentWindow.print(); }
-        catch (x) { aviso("Não consegui abrir a janela do PDF.", true); }
+        catch (x) { aviso("Não consegui abrir a impressão.", true); }
       }, 300);
-      aviso("Em \"Destino\", escolha \"Salvar como PDF\" 📄");
-    } finally {
-      btn.disabled = false;
-    }
+    } finally { btnImp.disabled = false; }
   };
+
+  btnBaixar.onclick = async () => {
+    btnBaixar.disabled = true;
+    try {
+      const r = await montar(); if (!r) return;
+      const blob = pdfRelatorio(r);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = r.nomeArq + ".pdf";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      aviso("PDF baixado ⬇️");
+    } finally { btnBaixar.disabled = false; }
+  };
+
+  /* PDF simples feito aqui mesmo (sem programa de fora): texto e tabelas em folha A4 */
+  function pdfRelatorio(r) {
+    const W = 595, H = 842, M = 40;
+    const limpa = t => String(t ?? "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+      .replace(/—/g, "-").replace(/[–]/g, "-").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/·/g, "-")
+      .replace(/[^\x20-\x7E\xA0-\xFF]/g, "").trim();
+    const esp = t => limpa(t).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+    const larg = (t, tam) => limpa(t).length * tam * 0.5;   // largura aproximada (Helvetica)
+    const corta = (t, tam, max) => { let x = limpa(t); while (x.length > 1 && larg(x, tam) > max) x = x.slice(0, -1); return x === limpa(t) ? x : x.slice(0, -1) + "."; };
+    const paginas = []; let ops = [], y = H - M;
+    const nova = () => { if (ops.length) paginas.push(ops.join("\n")); ops = []; y = H - M; };
+    const txt = (x, yy, t, tam = 10, negrito = false, direita = false, cor = "0 0 0") => {
+      const s = limpa(t); if (!s) return;
+      const xx = direita ? x - larg(s, tam) : x;
+      ops.push(`BT ${cor} rg /${negrito ? "F2" : "F1"} ${tam} Tf ${xx.toFixed(1)} ${yy.toFixed(1)} Td (${esp(s)}) Tj ET`);
+    };
+    const linha = (yy, grossa = false, cor = "0.85 0.85 0.85") => ops.push(`${cor} RG ${grossa ? 1.5 : 0.5} w ${M} ${yy.toFixed(1)} m ${W - M} ${yy.toFixed(1)} l S`);
+    const precisa = h => { if (y - h < M) nova(); };
+    const titulo = t => { precisa(40); y -= 18; txt(M, y, t, 13, true); y -= 5; linha(y, true, "0.96 0.77 0"); y -= 6; };
+    const tabela = (cols, linhas) => {   // cols: [{t, x, dir, w}]
+      precisa(30); y -= 13;
+      cols.forEach(c => txt(c.dir ? c.x + c.w : c.x, y, c.t, 9, true, c.dir));
+      y -= 4; linha(y); 
+      linhas.forEach(l => {
+        precisa(16); if (y === H - M) { y -= 13; cols.forEach(c => txt(c.dir ? c.x + c.w : c.x, y, c.t, 9, true, c.dir)); y -= 4; linha(y); }
+        y -= 13;
+        const cinza = l.cancelado ? "0.6 0.6 0.6" : "0 0 0";
+        cols.forEach((c, k) => txt(c.dir ? c.x + c.w : c.x, y, corta(l.v[k], 9, c.w - 4), 9, false, c.dir, cinza));
+        y -= 4; linha(y);
+      });
+    };
+
+    // cabeçalho
+    txt(M, y - 6, "MOTA LANCHES - Relatório de vendas", 18, true); y -= 26;
+    txt(M, y, `Período: ${r.titPer}   -   Gerado em ${new Date().toLocaleString("pt-BR")}`, 10, false, false, "0.35 0.35 0.35"); y -= 10;
+    // resumo em 2 colunas
+    const cards = [["Faturamento", dinheiro(r.fat)], ["Pedidos", r.validos.length], ["Ticket médio", dinheiro(r.validos.length ? r.fat / r.validos.length : 0)],
+      ["Descontos dados", dinheiro(r.soma(r.validos, p => p.desconto))], ["Taxas de entrega", dinheiro(r.soma(r.validos, p => p.taxa))], ["Cancelados", r.cancel]];
+    titulo("Resumo");
+    for (let k = 0; k < cards.length; k += 3) {
+      y -= 14;
+      cards.slice(k, k + 3).forEach(([n, v], c) => { const x = M + c * 175; txt(x, y, n, 9, false, false, "0.4 0.4 0.4"); txt(x, y - 13, String(v), 13, true); });
+      y -= 18;
+    }
+    titulo("Por forma de pagamento");
+    tabela([{ t: "Forma", x: M, w: 300 }, { t: "Valor", x: W - M - 150, w: 150, dir: true }],
+      Object.entries(r.porPag).map(([k, v]) => ({ v: [k, dinheiro(v)] }))
+        .concat([{ v: ["Entregas (pedidos)", r.porTipo.entrega] }, { v: ["Retiradas (pedidos)", r.porTipo.retirada] }, { v: ["Mesa (pedidos)", r.porTipo.mesa] }]));
+    titulo("Por dia");
+    tabela([{ t: "Dia", x: M, w: 200 }, { t: "Pedidos", x: M + 220, w: 80, dir: true }, { t: "Faturamento", x: W - M - 150, w: 150, dir: true }],
+      Object.entries(r.porDia).map(([d, x]) => ({ v: [d, x.n, dinheiro(x.v)] })));
+    titulo("Mais vendidos");
+    tabela([{ t: "Item", x: M, w: 300 }, { t: "Qtd.", x: M + 310, w: 50, dir: true }, { t: "Valor", x: W - M - 120, w: 120, dir: true }],
+      r.top.map(([n, x]) => ({ v: [n, x.q, dinheiro(x.v)] })));
+    titulo(`Lista de pedidos (${r.lista.length})`);
+    tabela([{ t: "Nº", x: M, w: 38 }, { t: "Data", x: M + 38, w: 70 }, { t: "Cliente", x: M + 108, w: 120 }, { t: "Tipo", x: M + 228, w: 70 },
+      { t: "Pagamento", x: M + 298, w: 90 }, { t: "Status", x: M + 388, w: 70 }, { t: "Total", x: W - M - 60, w: 60, dir: true }],
+      r.lista.map(p => ({ cancelado: p.status === "cancelado", v: ["#" + p.numero,
+        new Date(p.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        p.cliente_nome || "", r.tipoTxt(p), p.pagamento || "", r.stTxt[p.status] || p.status, dinheiro(p.total)] })));
+    nova();
+
+    // monta o arquivo PDF
+    const objs = [];
+    const add = s => { objs.push(s); return objs.length; };
+    const fonte1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+    const fonte2 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+    const paisId = objs.length + 1 + paginas.length * 2;
+    const kids = [];
+    paginas.forEach((c, k) => {
+      const rodape = `BT 0.5 0.5 0.5 rg /F1 8 Tf ${W - M - 60} 22 Td (Página ${k + 1} de ${paginas.length}) Tj ET`;
+      const conteudo = c + "\n" + rodape.replace(/Página/, "P\xE1gina");
+      const cid = add(`<< /Length ${conteudo.length} >>\nstream\n${conteudo}\nendstream`);
+      kids.push(add(`<< /Type /Page /Parent ${paisId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${fonte1} 0 R /F2 ${fonte2} 0 R >> >> /Contents ${cid} 0 R >>`));
+    });
+    add(`<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`);
+    const catalogo = add(`<< /Type /Catalog /Pages ${paisId} 0 R >>`);
+    let out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"; const pos = [];
+    objs.forEach((o, k) => { pos.push(out.length); out += `${k + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + pos.map(p => String(p).padStart(10, "0") + " 00000 n \n").join("");
+    out += `trailer\n<< /Size ${objs.length + 1} /Root ${catalogo} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    const bytes = new Uint8Array(out.length);
+    for (let k = 0; k < out.length; k++) bytes[k] = out.charCodeAt(k) & 255;   // letras com acento em Latin-1
+    return new Blob([bytes], { type: "application/pdf" });
+  }
 })();
 
 
@@ -1741,13 +1862,13 @@ $("listaContas").addEventListener("click", async e => {
   const m = b.dataset.fecharConta, forma = b.dataset.forma, lista = contasMesas[m] || [];
   if (!lista.length) return;
   const total = lista.reduce((s, p) => s + Number(p.total), 0);
-  let mudar;
+  let mudar, trocoInfo = null;
   if (forma === "A prazo") {
     const nome = (prompt(`${nomeMesa(m)}: ${dinheiro(total)} a prazo.\nNome de quem vai pagar depois:`) || "").trim();
     if (!nome) return;
     mudar = { pagamento: "A prazo", cliente_nome: nome };
   } else {
-    if (forma === "Dinheiro") { if (!(await janelaTroco(`Conta de ${nomeMesa(m)}`, total))) return; }
+    if (forma === "Dinheiro") { trocoInfo = await janelaTroco(`Conta de ${nomeMesa(m)}`, total); if (!trocoInfo) return; }
     else if (!confirm(`Fechar a conta de ${nomeMesa(m)} (${dinheiro(total)}) pago em ${forma}?`)) return;
     mudar = { pagamento: forma, pago: true, pago_em: new Date().toISOString() };
   }
@@ -1756,7 +1877,8 @@ $("listaContas").addEventListener("click", async e => {
     const { error } = await banco.from("pedidos").update(mudar).eq("id", p.id);
     if (deuErro(error)) { b.disabled = false; return; }
   }
-  aviso(`Conta de ${nomeMesa(m)} fechada ✅`);
+  await lancarTroco(trocoInfo, nomeMesa(m));
+  aviso(`Conta de ${nomeMesa(m)} fechada ✅` + (trocoInfo && trocoInfo.troco ? ` · troco ${dinheiro(trocoInfo.troco)}` : ""));
   carregarContas(); carregarPedidos(); carregarCaixa();
 });
 
@@ -1794,9 +1916,11 @@ function janelaTroco(titulo, total) {
       </div></div>`;
     document.body.appendChild(d);
     const inp = d.querySelector("#trocoDeu"), res = d.querySelector("#trocoRes"), ok = d.querySelector("[data-ok]");
+    let deuAtual = null;
     const calc = () => {
       const txt = inp.value.trim(), n = parseFloat(txt.includes(",") ? txt.replace(/\./g, "").replace(",", ".") : txt);
       const deu = txt && !isNaN(n) ? Math.round(n * 100) / 100 : null;
+      deuAtual = deu;
       if (deu == null) { res.className = "troco-res"; res.textContent = "Digite quanto o cliente deu"; ok.disabled = false; return; }
       const t = Math.round((deu - total) * 100) / 100;
       if (t < 0) { res.className = "troco-res falta"; res.innerHTML = `Falta <strong>${dinheiro(-t)}</strong>`; ok.disabled = true; }
@@ -1804,11 +1928,24 @@ function janelaTroco(titulo, total) {
     };
     const fim = r => { d.remove(); resolve(r); };
     inp.addEventListener("input", calc);
-    inp.addEventListener("keydown", e => { if (e.key === "Enter" && !ok.disabled) fim(true); });
+    const confirmar = () => fim({ deu: deuAtual, troco: deuAtual != null ? Math.max(0, Math.round((deuAtual - total) * 100) / 100) : 0 });
+    inp.addEventListener("keydown", e => { if (e.key === "Enter" && !ok.disabled) confirmar(); });
     d.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { inp.value = Number(b.dataset.v).toFixed(2).replace(".", ","); calc(); });
     d.querySelectorAll("[data-x]").forEach(b => b.onclick = () => fim(false));
     d.addEventListener("click", e => { if (e.target === d) fim(false); });
-    ok.onclick = () => fim(true);
+    ok.onclick = confirmar;
     setTimeout(() => inp.focus(), 50);
   });
+}
+
+// troco devolvido: entra o dinheiro a mais que o cliente deu e sai o troco (a gaveta fica certa e aparece nos detalhes)
+const TROCO_DEU = "💵 Cliente pagou com", TROCO_SAIU = "🪙 Troco devolvido";
+async function lancarTroco(info, quem) {
+  if (!info || !info.troco) return;
+  const { data: cx } = await banco.from("caixas").select("*").order("aberto_em", { ascending: false }).limit(5);
+  const aberto = (cx || []).find(c => !c.fechado_em); if (!aberto) return;
+  await banco.from("caixa_movimentos").insert([
+    { caixa_id: aberto.id, tipo: "entrada", valor: info.troco, descricao: `${TROCO_DEU} ${dinheiro(info.deu)} · ${quem}`.slice(0, 120) },
+    { caixa_id: aberto.id, tipo: "saida", valor: info.troco, descricao: `${TROCO_SAIU} · ${quem}`.slice(0, 120) }
+  ]);
 }
